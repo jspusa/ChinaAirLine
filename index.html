@@ -2,176 +2,210 @@
 <html lang="zh-Hant">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#19364b" />
-    <title>飛行手帳｜華航晶鑽卡積分規劃</title>
-    <link rel="stylesheet" href="./style.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#173648" />
+    <title>華航會員積分手帳｜晉級與續卡</title>
+    <link rel="stylesheet" href="./month.css" />
   </head>
   <body>
-    <header class="mast">
-      <div class="wrap mast-row">
+    <header class="topbar">
+      <div class="shell brandline">
         <div class="brand">
-          <span class="wing" aria-hidden="true">✈</span>飛行手帳
+          <span class="brand-icon" aria-hidden="true">✈︎</span>飛行手帳
         </div>
-        <span class="local">儲存於此瀏覽器</span>
+        <span class="local-note">資料儲存在此瀏覽器</span>
       </div>
     </header>
-    <main class="wrap">
-      <div class="heading">
-        <div>
-          <p class="kicker">中華航空 · 華夏會員</p>
-          <h1>晶鑽卡晉升進度</h1>
-        </div>
-        <div class="date-controls">
-          <label for="asOf">滾動試算日</label>
-          <div class="date-row">
-            <button id="prev" class="arrow" aria-label="前一個月">‹</button
-            ><input type="date" id="asOf" required /><button
-              id="next"
-              class="arrow"
-              aria-label="後一個月"
-            >
-              ›</button
-            ><button id="today" class="quiet">今天</button>
-          </div>
-        </div>
-      </div>
-      <section class="score" aria-label="12 個月積分進度">
-        <div class="score-top">
-          <span
-            ><i class="dot"></i> 翡翠卡
-            <span class="small-arrow">→</span> 晶鑽卡</span
-          ><span id="window"></span>
-        </div>
-        <div class="score-grid">
-          <div class="stat">
-            <div class="stat-label">會員積分</div>
-            <div class="number">
-              <strong id="total">0</strong><span>／1,400</span>
-            </div>
-            <div id="totalTrack" class="track"></div>
-            <p id="totalHint"></p>
-          </div>
-          <div class="stat">
-            <div class="stat-label">CI／AE 自營積分</div>
-            <div class="number">
-              <strong id="own">0</strong><span>／700</span>
-            </div>
-            <div id="ownTrack" class="track own"></div>
-            <p id="ownHint"></p>
-          </div>
-        </div>
-        <div class="score-footer">
-          <strong id="verdict"></strong><span id="breakdown"></span>
+    <main class="shell">
+      <section class="settings" aria-labelledby="pageTitle">
+        <h1 id="pageTitle">華航會籍積分</h1>
+        <div class="goal-pickers">
+          <label
+            >目前卡等
+            <select id="tier">
+              <option value="dynasty">華夏卡</option>
+              <option value="gold">金卡</option>
+              <option value="emerald" selected>翡翠卡</option>
+              <option value="paragon">晶鑽卡</option>
+            </select>
+          </label>
+          <label
+            >計算目標
+            <select id="mode">
+              <option value="upgrade" selected>晉級</option>
+              <option value="renew">續卡</option>
+            </select>
+          </label>
         </div>
       </section>
-      <p class="forecast-note" id="forecastNote" hidden></p>
-      <div class="workspace">
-        <div class="tabs" aria-label="記錄類型">
-          <button id="tripTab" aria-pressed="true">飛行計畫</button
-          ><button id="historyTab" aria-pressed="false">既有積分</button>
+      <details class="period" id="period">
+        <summary>當期會籍期間</summary>
+        <div class="period-fields">
+          <label>會籍起日 <input id="memberStart" type="date" /></label>
+          <label>會籍到期日 <input id="memberEnd" type="date" /></label>
         </div>
-        <div class="body-head">
-          <div>
-            <h2 id="listTitle">我的行程</h2>
-            <p id="listSub"></p>
-          </div>
-          <button class="primary" id="add">＋ 新增行程</button>
+        <p class="hint" id="periodHint">依會員卡上的效期填寫。</p>
+        <a
+          id="ruleLink"
+          href="https://www.china-airlines.com/tw/zh/member/planning/introduction/member-tiers"
+          target="_blank"
+          rel="noopener"
+          >華航會籍規則 ↗</a
+        >
+      </details>
+
+      <section class="progress-panel" aria-labelledby="goalTitle">
+        <div class="progress-top">
+          <h2 id="goalTitle">晉級進度</h2>
+          <span id="periodText"></span>
         </div>
-        <div id="historyTools" hidden>
-          <div class="balance-row">
-            <div>
-              <strong>華航 APP 帳面餘額</strong>
-              <p id="balanceText"></p>
+        <div class="forecast">
+          <p class="forecast-label">預估最早達標</p>
+          <p class="forecast-value" id="forecastTitle">待輸入積分</p>
+          <p class="forecast-hint" id="forecastHint"></p>
+        </div>
+        <div class="today">
+          <h3 id="currentTitle">目前進度</h3>
+          <div class="meters">
+            <div class="meter">
+              <div class="meter-label">總積分</div>
+              <div class="points">
+                <strong id="totalValue">0</strong><span class="slash">／</span
+                ><span id="totalTarget">1,400</span>
+              </div>
+              <progress
+                id="totalBar"
+                aria-label="總積分進度"
+                max="1400"
+                value="0"
+              ></progress>
+              <p id="totalHint" class="meter-hint"></p>
             </div>
-            <button class="quiet" id="editBalance">設定餘額</button>
+            <div class="meter">
+              <div class="meter-label">自營積分</div>
+              <div class="points">
+                <strong id="ownValue">0</strong><span class="slash">／</span
+                ><span id="ownTarget">700</span>
+              </div>
+              <progress
+                id="ownBar"
+                aria-label="自營積分進度"
+                max="700"
+                value="0"
+              ></progress>
+              <p id="ownHint" class="meter-hint"></p>
+            </div>
           </div>
-          <button class="text-btn" id="paste">從試算表貼上多筆明細</button>
         </div>
-        <div id="list"></div>
-        <div id="scenarioTools" hidden>
-          <label class="check"
-            ><input
-              id="assumeReturn"
-              type="checkbox"
-            />試算期間內出發且回程日未填：假設查詢日已回程</label
-          >
-        </div>
-        <details id="compare" hidden>
-          <summary>比較補分方案</summary>
-          <div class="comparison">
-            <table>
-              <thead>
-                <tr>
-                  <th>方案</th>
-                  <th>總積分</th>
-                  <th>自營積分</th>
-                  <th>門檻</th>
-                </tr>
-              </thead>
-              <tbody id="compareRows"></tbody>
-            </table>
-          </div>
-          <p class="form-note">
-            ★★ 兩項皆可達標　★ 取決於待核對積分　☆ 尚未達標
-          </p>
-        </details>
-      </div>
-      <details class="tools">
-        <summary>資料管理與積分規則</summary>
-        <div class="tool-body">
-          <p>
-            每筆積分依日期計入連續 12
-            個月，並以本期翡翠卡會籍起日為下限。規劃中與已開票的航段列為預估，已入帳的航段請選「已入帳」。自營航班請核對實際執飛航空公司。
-          </p>
-          <div class="tool-links">
-            <a
-              href="https://www.china-airlines.com/tw/zh/member/planning/introduction/member-tiers?tab=emerald"
-              target="_blank"
-              rel="noopener"
-              >華航晉升規則 ↗</a
-            ><a
-              href="https://dynasty-flyer.china-airlines.com/member/mileagecalculator/earn?lang=zh-TW"
-              target="_blank"
-              rel="noopener"
-              >官方逐段積分試算 ↗</a
-            ><a href="./classic.html">舊版艙等成本比較 ↗</a>
-          </div>
-          <div class="tool-actions">
-            <button id="import" class="quiet">匯入計畫檔</button
-            ><button id="export" class="quiet">匯出備份</button
-            ><input
-              type="file"
-              id="file"
-              accept=".json,application/json"
-              hidden
-            />
-          </div>
+      </section>
+
+      <details id="forecastDetail" class="forecast-detail">
+        <summary>查看未來 12 個月的積分變化</summary>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">月份</th>
+                <th scope="col">預估總分</th>
+                <th scope="col">與目標差距</th>
+              </tr>
+            </thead>
+            <tbody id="forecastRows"></tbody>
+          </table>
         </div>
       </details>
-      <p id="storageError" class="error" role="alert" hidden></p>
-    </main>
-    <dialog id="editor">
-      <form id="form">
-        <header class="dialog-head">
-          <h2 id="formTitle"></h2>
-          <button type="button" id="close" class="arrow" aria-label="關閉">
-            ×
+      <div id="migrationNotice" class="notice migration" hidden>
+        <p id="migrationText"></p>
+        <button type="button" class="subtle" id="dismissMigration">
+          知道了
+        </button>
+      </div>
+      <section class="ledger" aria-labelledby="entryTitle">
+        <div class="tabs" aria-label="選擇積分紀錄">
+          <button type="button" id="pastTab" aria-pressed="true">
+            過去已入帳
           </button>
-        </header>
-        <div id="fields"></div>
-        <div role="alert" class="error" id="formError"></div>
-        <footer class="dialog-foot">
-          <button type="button" class="danger" id="remove" hidden>
-            刪除這筆</button
-          ><button type="button" class="quiet" id="again" hidden>
-            儲存並新增下一筆</button
-          ><button id="save" class="primary" type="submit">儲存</button>
-        </footer>
-      </form>
-    </dialog>
-    <p id="toast" role="status"></p>
-    <noscript>請開啟 JavaScript 以輸入行程並計算積分。</noscript>
-    <script type="module" src="./app.mjs"></script>
+          <button type="button" id="bookedTab" aria-pressed="false">
+            未來已訂
+          </button>
+        </div>
+        <div class="entry-heading">
+          <h2 id="entryTitle">過去每月積分</h2>
+          <p class="hint" id="entryHelp">選月份，填入該月已入帳的積分。</p>
+        </div>
+        <form id="entryForm">
+          <div class="core-fields">
+            <label>月份<input type="month" id="entryMonth" required /></label>
+            <label
+              ><span id="entryPointsLabel">當月總積分</span
+              ><input
+                type="number"
+                id="entryPoints"
+                min="0"
+                step="1"
+                placeholder="輸入分數"
+                inputmode="numeric"
+                required
+            /></label>
+            <button class="primary" type="submit" id="entrySave">
+              加入積分
+            </button>
+          </div>
+          <details id="entryMore" class="extra">
+            <summary>日期與自營分數（選填）</summary>
+            <div class="extra-fields">
+              <label>確切日期<input type="date" id="entryDate" /></label>
+              <label
+                >其中非自營積分<input
+                  type="number"
+                  id="nonOwn"
+                  min="0"
+                  step="1"
+                  placeholder="0"
+                  inputmode="numeric"
+              /></label>
+            </div>
+            <label class="split-wrap" id="splitWrap" hidden
+              ><input
+                type="checkbox"
+                id="splitExisting"
+                checked
+              />這筆已包含在填過的月份總分中</label
+            >
+            <p class="hint">預設全數為華航／華信自營積分。填日期可逐筆記錄。</p>
+          </details>
+          <div class="edit-actions">
+            <button type="button" id="cancelEdit" class="subtle" hidden>
+              取消編輯
+            </button>
+            <button type="button" id="deleteEdit" class="delete" hidden>
+              刪除這筆
+            </button>
+          </div>
+          <p class="error" id="entryError" role="alert"></p>
+        </form>
+        <div class="ledger-list">
+          <p id="listSummary" class="list-summary"></p>
+          <div id="recordList"></div>
+          <p id="empty" class="empty">加入第一筆積分，就能看到該月份的紀錄。</p>
+        </div>
+      </section>
+      <p id="notice" class="notice" role="status" aria-live="polite"></p>
+      <details class="tools" id="tools">
+        <summary>資料備份</summary>
+        <div class="tools-content">
+          <button type="button" class="subtle" id="exportData">匯出備份</button>
+          <button type="button" class="subtle" id="importData">匯入備份</button>
+          <input
+            type="file"
+            id="importFile"
+            accept=".json,application/json"
+            hidden
+          />
+        </div>
+      </details>
+    </main>
+    <noscript>請開啟 JavaScript 以記錄積分及計算達標月份。</noscript>
+    <script type="module" src="./month-app.mjs"></script>
   </body>
 </html>
