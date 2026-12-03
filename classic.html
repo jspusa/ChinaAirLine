@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>華航會員積分升級最佳化計算器｜來回版</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --success: #047857;
+      --warn: #b45309;
+      --danger: #b91c1c;
+      --soft-blue: #eff6ff;
+      --soft-green: #ecfdf5;
+      --soft-orange: #fff7ed;
+      --shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+
+    header {
+      padding: 36px 20px 20px;
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(26px, 4vw, 40px);
+      letter-spacing: -0.03em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      max-width: 980px;
+      margin: 0 auto;
+      font-size: 15px;
+    }
+
+    main {
+      width: min(1280px, calc(100% - 32px));
+      margin: 0 auto 48px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 22px;
+      margin-bottom: 18px;
+    }
+
+    .grid {
+      display: grid;
+      gap: 14px;
+    }
+
+    .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    @media (max-width: 900px) {
+      .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    label {
+      display: block;
+      font-weight: 700;
+      font-size: 13px;
+      margin-bottom: 6px;
+      color: #374151;
+    }
+
+    input, select {
+      width: 100%;
+      height: 42px;
+      border: 1px solid #d1d5db;
+      border-radius: 12px;
+      padding: 0 12px;
+      font-size: 15px;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .section-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+    }
+
+    h3 {
+      margin-top: 24px;
+      margin-bottom: 10px;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .month-card {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: #fafafa;
+      overflow: hidden;
+    }
+
+    .month-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      background: #fff;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .month-head { background: var(--month-head, white); }
+
+    .month-title {
+      font-weight: 900;
+      font-size: 17px;
+    }
+
+    .trip-list {
+      padding: 12px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .trip-row {
+      display: grid;
+      grid-template-columns: 94px 1fr 1fr 180px auto;
+      gap: 10px;
+      align-items: end;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: #fff;
+    }
+
+    @media (max-width: 940px) {
+      .trip-row { grid-template-columns: 1fr; }
+    }
+
+    .trip-label {
+      font-weight: 900;
+      padding-bottom: 10px;
+      color: #374151;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 28px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      background: var(--soft-blue);
+      color: var(--primary-dark);
+      white-space: nowrap;
+    }
+
+    .btns {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 14px;
+      min-height: 40px;
+      padding: 0 16px;
+      font-weight: 800;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+      min-height: 44px;
+      font-size: 15px;
+    }
+
+    .btn-primary:hover { background: var(--primary-dark); }
+
+    .btn-secondary {
+      background: #eef2ff;
+      color: #3730a3;
+    }
+
+    .btn-danger {
+      background: #fee2e2;
+      color: var(--danger);
+    }
+
+    .btn-small {
+      min-height: 34px;
+      padding: 0 12px;
+      font-size: 13px;
+    }
+
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    @media (max-width: 900px) {
+      .summary { grid-template-columns: 1fr 1fr; }
+    }
+
+    @media (max-width: 560px) {
+      .summary { grid-template-columns: 1fr; }
+    }
+
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px;
+      background: #fff;
+    }
+
+    .metric .name {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 800;
+    }
+
+    .metric .value {
+      font-size: 28px;
+      font-weight: 900;
+      margin-top: 4px;
+      letter-spacing: -0.04em;
+    }
+
+    .ok { color: var(--success); }
+    .warn { color: var(--warn); }
+    .bad { color: var(--danger); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      overflow: hidden;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+      background: white;
+    }
+
+    th, td {
+      padding: 12px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      font-size: 14px;
+      vertical-align: top;
+    }
+
+    th {
+      background: #f9fafb;
+      color: #374151;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    tr:last-child td { border-bottom: 0; }
+
+    .notice {
+      padding: 14px 16px;
+      border-radius: 16px;
+      font-weight: 700;
+      margin-top: 14px;
+      border: 1px solid transparent;
+    }
+
+    .notice.success {
+      background: var(--soft-green);
+      color: var(--success);
+      border-color: #a7f3d0;
+    }
+
+    .notice.warning {
+      background: var(--soft-orange);
+      color: var(--warn);
+      border-color: #fed7aa;
+    }
+
+    .small {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    details {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 12px 14px;
+      background: #fff;
+      margin-top: 12px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 900;
+    }
+
+    .weights {
+      margin-top: 14px;
+    }
+
+    .direction {
+      display: inline-flex;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 900;
+      background: #f3f4f6;
+      color: #374151;
+    }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="./">← 返回滾動積分規劃</a>
+    <h1>來回票種成本比較</h1>
+    <p class="hint">舊版航線估值依自訂成本權重比較票種。最新單程積分請至華航會員專區核對。</p>
+    <p class="subtitle">
+      每次出國都以「來回」計算：同一個目的地會自動產生去程與回程兩段。系統會分別排列去程、回程的艙等與票種，找出最划算達成目標積分的組合。
+    </p>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="section-title">
+        <div>
+          <h2>基本設定</h2>
+          <div class="hint">若你已有會員積分，請輸入目前積分；目標預設為 1400。</div>
+        </div>
+      </div>
+
+      <div class="grid grid-3">
+        <div>
+          <label for="currentPoints">目前已有積分</label>
+          <input id="currentPoints" type="number" min="0" step="1" value="0" />
+        </div>
+        <div>
+          <label for="targetPoints">目標積分</label>
+          <input id="targetPoints" type="number" min="1" step="1" value="1400" />
+        </div>
+        <div>
+          <label for="tripMode">行程是否必飛</label>
+          <select id="tripMode">
+            <option value="required" selected>已新增的每趟來回都會出國</option>
+            <option value="optional">可跳過部分來回行程，只挑最划算組合</option>
+          </select>
+        </div>
+      </div>
+
+      <details>
+        <summary>成本權重設定：用來判斷「最划算」</summary>
+        <p class="small">
+          因為目前資料只有積分、沒有實際票價，所以程式用「成本權重」當作票價高低的代理值。
+          數字越低代表越便宜、越划算。你可依實際查到的票價修改。
+        </p>
+        <div id="weightInputs" class="grid grid-3 weights"></div>
+      </details>
+
+      <div class="btns">
+        <button class="btn-primary" onclick="calculate()">計算最划算升級方式</button>
+        <button class="btn-secondary" onclick="fillDemo()">快速填入範例</button>
+        <button class="btn-danger" onclick="clearAll()">清空全部行程</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">
+        <div>
+          <h2>月份行程</h2>
+          <div class="hint">每新增一趟，就是一組「台灣 ⇄ 目的地」來回行程，積分會自動乘以兩段計算。</div>
+        </div>
+      </div>
+      <div class="btns" style="align-items:center;margin:0 0 14px;">
+        <label for="addMonth">行程月份</label>
+        <select id="addMonth" style="width:auto"></select>
+        <button class="btn-secondary" onclick="addTrip(Number(document.getElementById('addMonth').value))">＋ 新增一趟來回</button>
+      </div>
+      <div id="months" class="grid"></div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">
+        <div>
+          <h2>計算結果</h2>
+          <div class="hint">建議組合會顯示每趟來回的去程與回程配置；最高組合則顯示每段都拿最高分的理論上限。</div>
+        </div>
+      </div>
+
+      <div id="resultEmpty" class="notice warning">請先新增行程並選擇城市，然後按「計算最划算升級方式」。</div>
+
+      <div id="resultArea" class="hidden">
+        <div id="statusNotice" class="notice"></div>
+
+        <div class="summary">
+          <div class="metric">
+            <div class="name">目前積分</div>
+            <div id="metricCurrent" class="value">0</div>
+          </div>
+          <div class="metric">
+            <div class="name">建議組合新增積分</div>
+            <div id="metricEarned" class="value">0</div>
+          </div>
+          <div class="metric">
+            <div class="name">完成後總積分</div>
+            <div id="metricTotal" class="value">0</div>
+          </div>
+          <div class="metric">
+            <div class="name">與目標差距</div>
+            <div id="metricDiff" class="value">0</div>
+          </div>
+        </div>
+
+        <div class="summary">
+          <div class="metric">
+            <div class="name">最高組合新增積分</div>
+            <div id="metricMaxEarned" class="value">0</div>
+          </div>
+          <div class="metric">
+            <div class="name">最高組合總積分</div>
+            <div id="metricMaxTotal" class="value">0</div>
+          </div>
+          <div class="metric">
+            <div class="name">最高組合與目標差距</div>
+            <div id="metricMaxDiff" class="value">0</div>
+          </div>
+          <div class="metric">
+            <div class="name">最高組合成本權重</div>
+            <div id="metricMaxCost" class="value">0</div>
+          </div>
+        </div>
+
+        <h3>建議組合｜最低成本達標</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>月份</th>
+                <th>趟次</th>
+                <th>方向</th>
+                <th>國家</th>
+                <th>城市</th>
+                <th>建議艙等</th>
+                <th>建議票種</th>
+                <th>積分</th>
+                <th>成本權重</th>
+              </tr>
+            </thead>
+            <tbody id="recommendBody"></tbody>
+          </table>
+        </div>
+
+        <h3>最高組合｜每段都拿最高積分</h3>
+        <p class="small">此表顯示每一趟來回的去程、回程都選該航點最高積分票種時，最多可以拿到多少分。</p>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>月份</th>
+                <th>趟次</th>
+                <th>方向</th>
+                <th>國家</th>
+                <th>城市</th>
+                <th>最高艙等</th>
+                <th>最高票種</th>
+                <th>積分</th>
+                <th>成本權重</th>
+              </tr>
+            </thead>
+            <tbody id="maxComboBody"></tbody>
+          </table>
+        </div>
+
+        <h3>可選來回行程的最低/最高積分</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>月份</th>
+                <th>趟次</th>
+                <th>城市</th>
+                <th>單段最低</th>
+                <th>單段最高</th>
+                <th>來回最低</th>
+                <th>來回最高</th>
+              </tr>
+            </thead>
+            <tbody id="rangeBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const COUNTRIES = {
+      "日本": "🇯🇵",
+      "新加坡": "🇸🇬",
+      "美國": "🇺🇸",
+      "德國": "🇩🇪",
+      "英國": "🇬🇧",
+      "澳洲": "🇦🇺",
+      "越南": "🇻🇳",
+      "韓國": "🇰🇷",
+      "加拿大": "🇨🇦"
+    };
+
+    const DATA = {
+      "日本": {
+        "東京": { "經濟艙": [16,18,24], "豪經艙": [24,26,30], "商務艙": [32,39,42] },
+        "大阪": { "經濟艙": [16,18,24], "豪經艙": [24,26,30], "商務艙": [32,39,42] },
+        "福岡": { "經濟艙": [14,16,22], "豪經艙": [22,24,28], "商務艙": [30,36,40] },
+        "札幌": { "經濟艙": [18,20,26], "豪經艙": [26,28,32], "商務艙": [34,40,45] }
+      },
+      "新加坡": {
+        "樟宜": { "經濟艙": [16,18,24], "豪經艙": [24,26,30], "商務艙": [32,39,43] }
+      },
+      "美國": {
+        "安大略": { "經濟艙": [40,60,85], "豪經艙": [85,90,100], "商務艙": [105,125,150] },
+        "洛杉磯": { "經濟艙": [40,60,85], "豪經艙": [85,90,100], "商務艙": [105,125,150] },
+        "紐約": { "經濟艙": [45,65,90], "豪經艙": [90,95,105], "商務艙": [110,130,180] }
+      },
+      "德國": {
+        "法蘭克福": { "經濟艙": [40,60,85], "豪經艙": [85,90,100], "商務艙": [105,125,150] }
+      },
+      "英國": {
+        "倫敦": { "經濟艙": [40,60,85], "豪經艙": [85,90,100], "商務艙": [105,125,150] }
+      },
+      "澳洲": {
+        "墨爾本": { "經濟艙": [25,40,55], "豪經艙": [55,60,65], "商務艙": [75,85,100] },
+        "布里斯本": { "經濟艙": [25,40,55], "豪經艙": [55,60,65], "商務艙": [75,85,100] }
+      },
+      "越南": {
+        "河內": { "經濟艙": [8,10,16], "豪經艙": [16,18,22], "商務艙": [24,30,32] },
+        "胡志明": { "經濟艙": [8,10,16], "豪經艙": [16,18,22], "商務艙": [24,30,32] }
+      },
+      "韓國": {
+        "首爾仁川": { "經濟艙": [10,12,18], "豪經艙": [18,20,24], "商務艙": [26,32,34] }
+      },
+      "加拿大": {
+        "溫哥華": { "經濟艙": [40,60,85], "豪經艙": [85,90,100], "商務艙": [105,125,150] }
+      }
+    };
+
+    const MONTHS = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
+    const CABINS = ["經濟艙", "豪經艙", "商務艙"];
+    const FARES = ["基本", "標準", "靈活"];
+    const DIRECTIONS = ["去程", "回程"];
+
+    const DEFAULT_WEIGHTS = {
+      "經濟艙-基本": 100,
+      "經濟艙-標準": 125,
+      "經濟艙-靈活": 170,
+      "豪經艙-基本": 230,
+      "豪經艙-標準": 275,
+      "豪經艙-靈活": 340,
+      "商務艙-基本": 520,
+      "商務艙-標準": 650,
+      "商務艙-靈活": 850
+    };
+
+    const tripCounters = Array(12).fill(0);
+
+    function init() {
+      renderMonths();
+      renderWeights();
+      document.getElementById("addMonth").innerHTML = MONTHS.map((month, index) =>
+        `<option value="${index}">${month}</option>`).join("");
+    }
+
+    function countryLabel(country) {
+      return country ? `${COUNTRIES[country] || ""} ${country}`.trim() : "";
+    }
+
+    function renderMonths() {
+      const container = document.getElementById("months");
+      container.innerHTML = "";
+
+      MONTHS.forEach((month, index) => {
+        const card = document.createElement("div");
+        card.className = "month-card hidden";
+        const hue = (190 + index * 47) % 360;
+        card.style.borderLeft = `5px solid hsl(${hue} 45% 40%)`;
+        card.style.setProperty("--month-head", `hsl(${hue} 40% 94%)`);
+        card.innerHTML = `
+          <div class="month-head">
+            <div>
+              <div class="month-title">${month}</div>
+              <div class="hint">可新增多趟來回出國</div>
+            </div>
+            <button class="btn-secondary btn-small" onclick="addTrip(${index})">＋ 新增一趟來回</button>
+          </div>
+          <div id="trip-list-${index}" class="trip-list"></div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function classLabel(cabin, fare) {
+      const cabinName = {"經濟艙": "Economy", "豪經艙": "Premium Economy", "商務艙": "Business"}[cabin];
+      const codes = {"經濟艙": ["R/Q/H/N", "K/V/T", "Y/B/M"], "豪經艙": ["E", "A", "W/U"], "商務艙": ["D", "C", "J"]}[cabin];
+      const index = FARES.indexOf(fare);
+      return `${cabin} ${fare} · ${cabinName} ${["Basic", "Standard", "Flex"][index]}（${codes[index]}）`;
+    }
+
+    function renderWeights() {
+      const container = document.getElementById("weightInputs");
+      container.innerHTML = "";
+
+      CABINS.forEach(cabin => {
+        FARES.forEach(fare => {
+          const key = `${cabin}-${fare}`;
+          const div = document.createElement("div");
+          div.innerHTML = `
+            <label>${classLabel(cabin, fare)}</label>
+            <input type="number" min="1" step="1" id="weight-${key}" value="${DEFAULT_WEIGHTS[key]}" />
+          `;
+          container.appendChild(div);
+        });
+      });
+    }
+
+    function addTrip(monthIndex, country = "", city = "") {
+      const list = document.getElementById(`trip-list-${monthIndex}`);
+      const tripId = `${monthIndex}-${tripCounters[monthIndex]++}`;
+      const tripNumber = list.children.length + 1;
+
+      const row = document.createElement("div");
+      row.className = "trip-row";
+      row.dataset.monthIndex = monthIndex;
+      row.dataset.tripId = tripId;
+
+      row.innerHTML = `
+        <div class="trip-label">第 ${tripNumber} 趟</div>
+        <div>
+          <label>國家</label>
+          <select class="country" onchange="updateCitiesForRow(this)">
+            <option value="">不安排</option>
+            ${Object.keys(DATA).map(c => `<option value="${c}">${countryLabel(c)}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label>城市</label>
+          <select class="city" onchange="updateRowRange(this)">
+            <option value="">請先選國家</option>
+          </select>
+        </div>
+        <div>
+          <label>來回積分範圍</label>
+          <span class="pill range">—</span>
+        </div>
+        <div>
+          <label>&nbsp;</label>
+          <button class="btn-danger btn-small" onclick="removeTrip(this)">刪除</button>
+        </div>
+      `;
+
+      list.closest(".month-card").classList.remove("hidden");
+      list.appendChild(row);
+
+      if (country) {
+        row.querySelector(".country").value = country;
+        updateCitiesForRow(row.querySelector(".country"));
+        if (city) {
+          row.querySelector(".city").value = city;
+          updateRowRange(row.querySelector(".city"));
+        }
+      }
+
+      renumberTrips(monthIndex);
+    }
+
+    function removeTrip(button) {
+      const row = button.closest(".trip-row");
+      const monthIndex = Number(row.dataset.monthIndex);
+      const list = document.getElementById(`trip-list-${monthIndex}`);
+
+      row.remove();
+      list.closest(".month-card").classList.toggle("hidden", !list.children.length);
+      renumberTrips(monthIndex);
+    }
+
+    function renumberTrips(monthIndex) {
+      const rows = document.querySelectorAll(`#trip-list-${monthIndex} .trip-row`);
+      rows.forEach((row, index) => {
+        row.querySelector(".trip-label").textContent = `第 ${index + 1} 趟`;
+      });
+    }
+
+    function updateCitiesForRow(countrySelect) {
+      const row = countrySelect.closest(".trip-row");
+      const citySelect = row.querySelector(".city");
+      const country = countrySelect.value;
+
+      citySelect.innerHTML = "";
+
+      if (!country) {
+        citySelect.innerHTML = `<option value="">請先選國家</option>`;
+        updateRowRange(citySelect);
+        return;
+      }
+
+      citySelect.innerHTML = `<option value="">請選城市</option>` +
+        Object.keys(DATA[country]).map(city => `<option value="${city}">${city}</option>`).join("");
+
+      updateRowRange(citySelect);
+    }
+
+    function updateRowRange(citySelect) {
+      const row = citySelect.closest(".trip-row");
+      const country = row.querySelector(".country").value;
+      const city = row.querySelector(".city").value;
+      const rangeEl = row.querySelector(".range");
+
+      if (!country || !city) {
+        rangeEl.textContent = "—";
+        return;
+      }
+
+      const options = getSegmentOptions(country, city);
+      const points = options.map(o => o.points);
+      rangeEl.textContent = `${Math.min(...points) * 2} - ${Math.max(...points) * 2}`;
+    }
+
+    function getWeights() {
+      const weights = {};
+      CABINS.forEach(cabin => {
+        FARES.forEach(fare => {
+          const key = `${cabin}-${fare}`;
+          const input = document.getElementById(`weight-${key}`);
+          weights[key] = Number(input.value || DEFAULT_WEIGHTS[key]);
+        });
+      });
+      return weights;
+    }
+
+    function getSegmentOptions(country, city) {
+      const weights = getWeights();
+      const cityData = DATA[country][city];
+      const options = [];
+
+      CABINS.forEach(cabin => {
+        FARES.forEach((fare, fareIndex) => {
+          const key = `${cabin}-${fare}`;
+          options.push({
+            country,
+            city,
+            cabin,
+            fare,
+            points: cityData[cabin][fareIndex],
+            cost: weights[key],
+            key
+          });
+        });
+      });
+
+      return options;
+    }
+
+    function getRoundTripOptions(country, city) {
+      const segmentOptions = getSegmentOptions(country, city);
+      const roundTripOptions = [];
+
+      segmentOptions.forEach(outbound => {
+        segmentOptions.forEach(inbound => {
+          roundTripOptions.push({
+            country,
+            city,
+            points: outbound.points + inbound.points,
+            cost: outbound.cost + inbound.cost,
+            segments: [
+              { ...outbound, direction: "去程" },
+              { ...inbound, direction: "回程" }
+            ]
+          });
+        });
+      });
+
+      return roundTripOptions;
+    }
+
+    function getSelectedTrips() {
+      const trips = [];
+
+      document.querySelectorAll(".trip-row").forEach(row => {
+        const monthIndex = Number(row.dataset.monthIndex);
+        const country = row.querySelector(".country").value;
+        const city = row.querySelector(".city").value;
+        const tripNumber = Array.from(row.parentElement.children).indexOf(row) + 1;
+
+        if (country && city) {
+          trips.push({
+            id: `${monthIndex}-${tripNumber}`,
+            month: MONTHS[monthIndex],
+            monthIndex,
+            tripNumber,
+            country,
+            city,
+            options: getRoundTripOptions(country, city)
+          });
+        }
+      });
+
+      return trips;
+    }
+
+    function betterCandidate(a, b, targetRemain) {
+      const aReach = a.points >= targetRemain;
+      const bReach = b.points >= targetRemain;
+
+      if (aReach && !bReach) return true;
+      if (!aReach && bReach) return false;
+
+      if (aReach && bReach) {
+        if (a.cost !== b.cost) return a.cost < b.cost;
+        const aOver = a.points - targetRemain;
+        const bOver = b.points - targetRemain;
+        if (aOver !== bOver) return aOver < bOver;
+        return a.points < b.points;
+      }
+
+      if (a.points !== b.points) return a.points > b.points;
+      return a.cost < b.cost;
+    }
+
+    function optimizeRequiredTrips(trips, targetRemain) {
+      let states = new Map();
+      states.set(0, { points: 0, cost: 0, picks: [] });
+
+      trips.forEach(trip => {
+        const next = new Map();
+
+        states.forEach(state => {
+          trip.options.forEach(option => {
+            const newPoints = state.points + option.points;
+            const newCost = state.cost + option.cost;
+            const pick = {
+              ...option,
+              month: trip.month,
+              tripNumber: trip.tripNumber,
+              tripId: trip.id
+            };
+            const candidate = {
+              points: newPoints,
+              cost: newCost,
+              picks: [...state.picks, pick]
+            };
+
+            const existing = next.get(newPoints);
+            if (!existing || newCost < existing.cost) {
+              next.set(newPoints, candidate);
+            }
+          });
+        });
+
+        states = next;
+      });
+
+      return bestFromStates(states, targetRemain);
+    }
+
+    function optimizeOptionalTrips(trips, targetRemain) {
+      let states = new Map();
+      states.set(0, { points: 0, cost: 0, picks: [] });
+
+      trips.forEach(trip => {
+        const next = new Map(states);
+
+        states.forEach(state => {
+          trip.options.forEach(option => {
+            const newPoints = state.points + option.points;
+            const newCost = state.cost + option.cost;
+            const pick = {
+              ...option,
+              month: trip.month,
+              tripNumber: trip.tripNumber,
+              tripId: trip.id
+            };
+            const candidate = {
+              points: newPoints,
+              cost: newCost,
+              picks: [...state.picks, pick]
+            };
+
+            const existing = next.get(newPoints);
+            if (!existing || newCost < existing.cost) {
+              next.set(newPoints, candidate);
+            }
+          });
+        });
+
+        states = next;
+      });
+
+      return bestFromStates(states, targetRemain);
+    }
+
+    function bestFromStates(states, targetRemain) {
+      let best = null;
+
+      states.forEach(state => {
+        if (!best || betterCandidate(state, best, targetRemain)) {
+          best = state;
+        }
+      });
+
+      return best;
+    }
+
+    function getMaxCombo(trips) {
+      const picks = trips.map(trip => {
+        const sorted = [...trip.options].sort((a, b) => {
+          if (b.points !== a.points) return b.points - a.points;
+          return a.cost - b.cost;
+        });
+        const best = sorted[0];
+        return {
+          ...best,
+          month: trip.month,
+          tripNumber: trip.tripNumber,
+          tripId: trip.id
+        };
+      });
+
+      return {
+        points: picks.reduce((sum, pick) => sum + pick.points, 0),
+        cost: picks.reduce((sum, pick) => sum + pick.cost, 0),
+        picks
+      };
+    }
+
+    function calculate() {
+      const current = Number(document.getElementById("currentPoints").value || 0);
+      const target = Number(document.getElementById("targetPoints").value || 1400);
+      const targetRemain = Math.max(0, target - current);
+      const tripMode = document.getElementById("tripMode").value;
+      const trips = getSelectedTrips();
+
+      if (trips.length === 0) {
+        showEmpty("請至少新增並選擇一趟來回行程。");
+        return;
+      }
+
+      let best;
+      if (targetRemain === 0) {
+        best = { points: 0, cost: 0, picks: [] };
+      } else if (tripMode === "optional") {
+        best = optimizeOptionalTrips(trips, targetRemain);
+      } else {
+        best = optimizeRequiredTrips(trips, targetRemain);
+      }
+
+      const maxCombo = getMaxCombo(trips);
+      renderResult(current, target, targetRemain, trips, best, maxCombo);
+    }
+
+    function renderResult(current, target, targetRemain, trips, best, maxCombo) {
+      document.getElementById("resultEmpty").classList.add("hidden");
+      document.getElementById("resultArea").classList.remove("hidden");
+
+      const total = current + best.points;
+      const diff = total - target;
+      const reached = total >= target;
+
+      const notice = document.getElementById("statusNotice");
+      notice.className = "notice " + (reached ? "success" : "warning");
+
+      if (targetRemain === 0) {
+        notice.textContent = `你目前已達標，不需要額外安排升級。`;
+      } else if (reached) {
+        notice.textContent = `已找到達標組合：完成後總積分 ${total}，超過目標 ${diff} 分，總成本權重 ${best.cost}。`;
+      } else {
+        notice.textContent = `所有已選來回行程即使用最高積分組合仍無法達標：完成後總積分 ${total}，距離目標還差 ${Math.abs(diff)} 分。`;
+      }
+
+      setMetric("metricCurrent", current, "");
+      setMetric("metricEarned", best.points, reached ? "ok" : "warn");
+      setMetric("metricTotal", total, reached ? "ok" : "warn");
+      setMetric("metricDiff", diff >= 0 ? `+${diff}` : diff, reached ? "ok" : "bad");
+
+      const maxTotal = current + maxCombo.points;
+      const maxDiff = maxTotal - target;
+      const maxReached = maxTotal >= target;
+
+      setMetric("metricMaxEarned", maxCombo.points, maxReached ? "ok" : "warn");
+      setMetric("metricMaxTotal", maxTotal, maxReached ? "ok" : "warn");
+      setMetric("metricMaxDiff", maxDiff >= 0 ? `+${maxDiff}` : maxDiff, maxReached ? "ok" : "bad");
+      setMetric("metricMaxCost", maxCombo.cost, "");
+
+      const body = document.getElementById("recommendBody");
+      body.innerHTML = "";
+
+      const pickMap = new Map(best.picks.map(p => [p.tripId, p]));
+
+      trips.forEach(trip => {
+        const pick = pickMap.get(trip.id);
+
+        if (!pick) {
+          body.innerHTML += `
+            <tr>
+              <td>${trip.month}</td>
+              <td>第 ${trip.tripNumber} 趟</td>
+              <td colspan="7">跳過此來回行程</td>
+            </tr>
+          `;
+          return;
+        }
+
+        pick.segments.forEach(segment => {
+          body.innerHTML += `
+            <tr>
+              <td>${pick.month}</td>
+              <td>第 ${pick.tripNumber} 趟</td>
+              <td><span class="direction">${segment.direction}</span></td>
+              <td>${countryLabel(segment.country)}</td>
+              <td>${segment.city}</td>
+              <td>${classLabel(segment.cabin, segment.fare)}</td>
+              <td>${segment.fare}</td>
+              <td><strong>${segment.points}</strong></td>
+              <td>${segment.cost}</td>
+            </tr>
+          `;
+        });
+      });
+
+      const maxComboBody = document.getElementById("maxComboBody");
+      maxComboBody.innerHTML = "";
+
+      maxCombo.picks.forEach(pick => {
+        pick.segments.forEach(segment => {
+          maxComboBody.innerHTML += `
+            <tr>
+              <td>${pick.month}</td>
+              <td>第 ${pick.tripNumber} 趟</td>
+              <td><span class="direction">${segment.direction}</span></td>
+              <td>${countryLabel(segment.country)}</td>
+              <td>${segment.city}</td>
+              <td>${classLabel(segment.cabin, segment.fare)}</td>
+              <td>${segment.fare}</td>
+              <td><strong>${segment.points}</strong></td>
+              <td>${segment.cost}</td>
+            </tr>
+          `;
+        });
+      });
+
+      const rangeBody = document.getElementById("rangeBody");
+      rangeBody.innerHTML = "";
+
+      trips.forEach(trip => {
+        const segmentOptions = getSegmentOptions(trip.country, trip.city);
+        const pts = segmentOptions.map(o => o.points);
+        const minOneWay = Math.min(...pts);
+        const maxOneWay = Math.max(...pts);
+        rangeBody.innerHTML += `
+          <tr>
+            <td>${trip.month}</td>
+            <td>第 ${trip.tripNumber} 趟</td>
+            <td>${countryLabel(trip.country)} / ${trip.city}</td>
+            <td>${minOneWay}</td>
+            <td>${maxOneWay}</td>
+            <td>${minOneWay * 2}</td>
+            <td>${maxOneWay * 2}</td>
+          </tr>
+        `;
+      });
+    }
+
+    function setMetric(id, value, className) {
+      const el = document.getElementById(id);
+      el.textContent = value;
+      el.className = "value " + className;
+    }
+
+    function showEmpty(message) {
+      document.getElementById("resultArea").classList.add("hidden");
+      const empty = document.getElementById("resultEmpty");
+      empty.classList.remove("hidden");
+      empty.textContent = message;
+    }
+
+    function clearAll() {
+      MONTHS.forEach((_, index) => {
+        const list = document.getElementById(`trip-list-${index}`);
+        list.innerHTML = "";
+        tripCounters[index] = 0;
+        list.closest(".month-card").classList.add("hidden");
+      });
+      showEmpty("已清空全部行程。請重新新增或選擇城市。");
+    }
+
+    function fillDemo() {
+      clearAll();
+
+      const demo = [
+        [0, "美國", "洛杉磯"],
+        [0, "日本", "東京"],
+        [1, "越南", "胡志明"],
+        [2, "加拿大", "溫哥華"],
+        [3, "澳洲", "墨爾本"],
+        [4, "韓國", "首爾仁川"],
+        [5, "英國", "倫敦"],
+        [5, "日本", "大阪"],
+        [6, "德國", "法蘭克福"],
+        [7, "新加坡", "樟宜"],
+        [8, "美國", "紐約"],
+        [8, "越南", "河內"],
+        [9, "美國", "安大略"],
+        [10, "澳洲", "布里斯本"],
+        [11, "日本", "札幌"]
+      ];
+
+      MONTHS.forEach((_, index) => {
+        const list = document.getElementById(`trip-list-${index}`);
+        list.innerHTML = "";
+        tripCounters[index] = 0;
+      });
+
+      demo.forEach(([monthIndex, country, city]) => addTrip(monthIndex, country, city));
+
+      calculate();
+    }
+
+    window.addEventListener("DOMContentLoaded", init);
+  </script>
+</body>
+</html>
