@@ -287,3 +287,32 @@ test("importing an older dated round trip keeps the fare as one choice with two 
     [190, 90],
   );
 });
+
+test("cabin visibility and planning priority persist without editing any saved fares", () => {
+  const previous = { ...fresh(), version: 4, plans: [onePlan()] };
+  delete previous.preferences;
+  const local = store({ [KEY]: JSON.stringify(previous) });
+  const state = load(local);
+  assert.deepEqual(state.preferences, {
+    hideBusinessExceptD: true,
+    hideEconomyL: true,
+    strategy: "fit",
+  });
+  const preferences = {
+    hideBusinessExceptD: false,
+    hideEconomyL: false,
+    strategy: "price",
+  };
+  save(local, { ...state, preferences }, state);
+  assert.deepEqual(load(local).preferences, preferences);
+  assert.deepEqual(decodeImport(local.getItem(KEY)).plans, previous.plans);
+  for (const patch of [
+    { strategy: "highest" },
+    { hideBusinessExceptD: "false" },
+    { hideEconomyL: null },
+  ]) {
+    assert.throws(() =>
+      decodeImport({ ...state, preferences: { ...preferences, ...patch } }),
+    );
+  }
+});

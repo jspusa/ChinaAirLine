@@ -7,7 +7,10 @@ import {
   V2_KEY,
 } from "./month-storage.mjs";
 
-import { fareFamilies } from "./fare-candidates.mjs?v=6";
+import {
+  defaultFarePreferences,
+  fareFamilies,
+} from "./fare-candidates.mjs?v=7";
 
 export const KEY = "ci-flight-journal.v3";
 const tiers = new Set(["dynasty", "gold", "emerald", "paragon"]);
@@ -85,10 +88,26 @@ function readLegSelection(plan) {
   }
   return parsed;
 }
+function readPreferences(value = {}) {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    fail("規劃偏好設定格式有誤。");
+  const {
+    hideBusinessExceptD = defaultFarePreferences.hideBusinessExceptD,
+    hideEconomyL = defaultFarePreferences.hideEconomyL,
+    strategy = "fit",
+  } = value;
+  if (
+    typeof hideBusinessExceptD !== "boolean" ||
+    typeof hideEconomyL !== "boolean" ||
+    !["fit", "price"].includes(strategy)
+  )
+    fail("艙等顯示或訂票建議設定有誤。");
+  return { hideBusinessExceptD, hideEconomyL, strategy };
+}
 function validate(data) {
   if (
     !data ||
-    ![3, 4].includes(data.version) ||
+    ![3, 4, 5].includes(data.version) ||
     !tiers.has(data.tier) ||
     !modes.has(data.mode) ||
     !Array.isArray(data.records) ||
@@ -184,7 +203,8 @@ function validate(data) {
   if (!Number.isSafeInteger(total) || !Number.isSafeInteger(cost))
     fail("合計超過可計算範圍。");
   return {
-    version: 4,
+    version: 5,
+    preferences: readPreferences(data.preferences),
     tier: data.tier,
     mode: data.mode,
     memberStart,
@@ -196,7 +216,7 @@ function validate(data) {
 }
 export function fresh() {
   const defaults = freshV2();
-  return validate({ ...defaults, version: 4, plans: [] });
+  return validate({ ...defaults, version: 5, plans: [] });
 }
 function migrate(data) {
   const legacy = readLegacy(data);
@@ -291,7 +311,7 @@ function migrate(data) {
   }
   return validate({
     ...legacy,
-    version: 4,
+    version: 5,
     records: [...byMonth.values()],
     plans,
     migrationNotice: notice,
@@ -299,7 +319,7 @@ function migrate(data) {
 }
 export function decodeImport(raw) {
   const data = json(raw);
-  return [3, 4].includes(data?.version) ? validate(data) : migrate(data);
+  return [3, 4, 5].includes(data?.version) ? validate(data) : migrate(data);
 }
 function read(storage, key) {
   try {

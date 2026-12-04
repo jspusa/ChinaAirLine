@@ -666,7 +666,7 @@ a {
   }
   @supports (interpolate-size: allow-keywords) and
     (transition-behavior: allow-discrete) {
-    details::details-content {
+    details:not(.fare-settings)::details-content {
       interpolate-size: allow-keywords;
       block-size: 0;
       opacity: 0;
@@ -676,9 +676,85 @@ a {
         opacity 160ms,
         content-visibility 200ms allow-discrete;
     }
-    details[open]::details-content {
+    details[open]:not(.fare-settings)::details-content {
       block-size: auto;
       opacity: 1;
     }
+  }
+}
+
+.mast-actions {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 2vw, 18px);
+}
+.fare-settings {
+  position: relative;
+  z-index: 5;
+}
+.fare-settings > summary {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  list-style: none;
+  border-radius: 8px;
+  padding: 0.4rem 0.64rem;
+  color: var(--ink);
+  font-size: 0.87rem;
+  font-weight: 650;
+}
+.fare-settings > summary::-webkit-details-marker {
+  display: none;
+}
+.fare-settings > summary:hover,
+.fare-settings[open] > summary {
+  background: #e7efeb;
+}
+.fare-settings-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(265px, calc(100vw - 28px));
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 15px;
+  box-shadow: 0 8px 28px #172f3521;
+}
+.fare-settings-panel fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.fare-settings-panel legend {
+  font-size: 0.92rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.fare-settings-panel label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 37px;
+  font-size: 0.87rem;
+  cursor: pointer;
+}
+.fare-settings-panel input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--earned);
+}
+.fare-settings-panel p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fare-settings[open] .fare-settings-panel {
+    animation: pane-in 160ms var(--ease-out);
   }
 }

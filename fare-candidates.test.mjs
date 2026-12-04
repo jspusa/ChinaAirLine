@@ -3,15 +3,163 @@ import assert from "node:assert/strict";
 import {
   automaticOptions,
   chineseFareLabel,
+  countries,
+  defaultFarePreferences,
+  eligibleOptions,
   fareFamilies,
   groupOptions,
   isGroupFare,
   oneWayOptions,
   mixedOptions,
+  mixedCatalogOptions,
+  visibleFareFamilies,
   routes,
 } from "./fare-candidates.mjs";
 import { fares } from "./fare.mjs";
 import { recommendPlanning } from "./total-plan.mjs";
+
+test("every city belongs to a selectable country and the six US airports have route estimates", () => {
+  const us = routes.filter((route) => route.countryCode === "US");
+  assert.deepEqual(us.map(({ id }) => id).sort(), [
+    "JFK",
+    "LAX",
+    "ONT",
+    "PHX",
+    "SEA",
+    "SFO",
+  ]);
+  for (const route of routes) {
+    assert.equal(
+      countries.find((country) => country.id === route.countryCode)?.label,
+      route.country,
+    );
+    assert.ok(route.short && route.label.includes(route.short));
+  }
+  for (const { id, label, sourceLabel, sourceUrl } of us) {
+    assert.ok(label.includes(id));
+    assert.equal(sourceLabel, "航線對照表估值");
+    assert.match(sourceUrl, /^https:/);
+    assert.equal(
+      oneWayOptions(id).find((fare) => fare.id === "D").points,
+      id === "JFK" ? 110 : 105,
+    );
+    assert.equal(
+      oneWayOptions(id).find((fare) => fare.id === "L").points,
+      id === "JFK" ? 38 : 33,
+    );
+    assert.equal(
+      oneWayOptions(id).find((fare) => fare.id === "J").points,
+      id === "JFK" ? 145 : 140,
+    );
+  }
+});
+
+test("independent visibility preferences filter complete offers before totals are grouped", () => {
+  const filtered = visibleFareFamilies(defaultFarePreferences).map(
+    ({ id }) => id,
+  );
+  assert.deepEqual(filtered, ["RQHN", "KVT", "YBM", "E", "A", "UW", "D"]);
+  for (const hideBusinessExceptD of [true, false]) {
+    for (const hideEconomyL of [true, false]) {
+      const prefs = { hideBusinessExceptD, hideEconomyL };
+      const visible = oneWayOptions("NRT", prefs);
+      for (const id of ["C", "J", "L"]) {
+        const hidden = id === "L" ? hideEconomyL : hideBusinessExceptD;
+        assert.equal(
+          visible.some((fare) => fare.id === id),
+          !hidden,
+        );
+        assert.equal(
+          mixedOptions("NRT", "A", id, true, prefs).length,
+          hidden ? 0 : 1,
+        );
+      }
+      assert.deepEqual(
+        eligibleOptions(automaticOptions("NRT"), prefs),
+        automaticOptions("NRT", false, prefs),
+      );
+      for (const split of [false, true]) {
+        const full = mixedCatalogOptions("NRT", "", "", split);
+        const actual = eligibleOptions(full, prefs);
+        const expected = mixedOptions("NRT", "", "", split, prefs);
+        const key = (o) => [o.points, o.outboundPoints].join(":");
+        assert.deepEqual(new Set(actual.map(key)), new Set(expected.map(key)));
+        assert.ok(
+          expected.every((option) =>
+            actual.some((candidate) => option.label === candidate.label),
+          ),
+        );
+      }
+    }
+  }
+  assert.deepEqual(
+    eligibleOptions(
+      mixedCatalogOptions("SEA", "J", "D"),
+      defaultFarePreferences,
+    ),
+    [],
+  );
+});
+
+test("saved bookings keep quote identities and personally named options through cabin preference switches", () => {
+  const labels = [
+    "J",
+    fares.find((fare) => fare.code === "L").short,
+    "去程 C／回程 D",
+    "去程豪華經濟艙靈活 U/W、回程經濟艙特惠 L",
+    "去程 C 艙 / 回程 D 艙",
+    "商務艙標準 C／豪華經濟艙靈活 U/W",
+    "專案 C 優惠",
+    "去程 A／回程 U",
+    "G",
+  ];
+  const offers = labels.map((label, id) => ({
+    id,
+    label,
+    price: 100 + id,
+    points: 55,
+    outboundPoints: 18,
+  }));
+  const seen = eligibleOptions(offers, defaultFarePreferences);
+  assert.deepEqual(
+    seen.map((offer) => offer.id),
+    [5, 6, 7],
+  );
+  assert.deepEqual(seen[0], { ...offers[5], label: "豪華經濟艙靈活 U/W" });
+  assert.deepEqual(
+    offers.map((offer) => offer.label),
+    labels,
+  );
+  assert.deepEqual(eligibleOptions(offers, {}), offers.slice(0, -1));
+});
+
+test("whole cabin-and-code labels obey preferences without matching personal descriptions", () => {
+  const labels = [
+    "商務艙 C",
+    "經濟艙 L",
+    "商務艙 J 艙",
+    "商務艙C艙",
+    "去程商務艙 D、回程經濟艙 L",
+    "商務艙 D",
+    "豪華經濟艙 W 艙",
+    "經濟艙 LAX",
+    "商務艙 C 公司價",
+    "經濟艙 C",
+    "去程 LAX / 回程 SFO",
+    "經濟艙 G",
+  ];
+  const quotes = labels.map((label, id) => ({
+    id,
+    label,
+    points: 10,
+    price: 200,
+  }));
+  assert.deepEqual(
+    eligibleOptions(quotes, defaultFarePreferences),
+    quotes.slice(5, 11),
+  );
+  assert.deepEqual(eligibleOptions(quotes, {}), quotes.slice(0, 11));
+});
 
 test("undecided routes offer distinct roundtrip point totals with Chinese cabin names and booking codes", () => {
   assert.ok(!fareFamilies.some((f) => f.id === "G"));

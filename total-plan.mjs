@@ -1,5 +1,5 @@
 import { rules } from "./month-engine.mjs";
-import { groupOptions, isGroupFare } from "./fare-candidates.mjs?v=6";
+import { groupOptions, eligibleOptions } from "./fare-candidates.mjs?v=7";
 import { monthlyCredits } from "./trip-credit.mjs";
 
 function index(month) {
@@ -277,23 +277,341 @@ export function recommend(state, nowMonth) {
   return { ...best, reason: null, incomplete };
 }
 
+// A fit is measured when the threshold is first crossed. Expiry in a later
+// month must never make a larger upgrade look like an exact match.
+function compareFitEffort(a, b) {
+  return (
+    a.points - b.points ||
+    a.count - b.count ||
+    a.missing - b.missing ||
+    (!a.missing && !b.missing ? a.cash - b.cash : 0)
+  );
+}
+
+function fitResult(state, nowMonth, path) {
+  const picks = [];
+  for (let node = path; node?.option; node = node.parent) {
+    const { planId, optionId } = node.option;
+    if (optionId !== null) picks.push({ planId, optionId });
+  }
+  picks.reverse();
+  const f = forecast(state, nowMonth, picks);
+  const first = f.trajectory.find((row) => row.qualified);
+  return {
+    reason: null,
+    basis: "fit",
+    reached: !!first,
+    earliest: f.earliest,
+    fitMonth: f.earliest,
+    fitExcess: first ? first.total - f.target : null,
+    cost: path.missing ? null : path.cash,
+    incomplete: !!path.missing,
+    peak: f.peak,
+    peakMonth: f.peakMonth,
+    gap: Math.max(0, f.target - f.peak),
+    picks,
+  };
+}
+
+const emptyFitPath = {
+  points: 0,
+  count: 0,
+  cash: 0,
+  missing: 0,
+  score: 0,
+  prior: [],
+};
+function addFare(parent, option) {
+  return {
+    parent,
+    option,
+    points: parent.points + option.points,
+    count: parent.count + option.count,
+    missing: parent.missing + option.missing,
+    cash: parent.cash + option.cash,
+  };
+}
+
+// For a given month, keep the smallest attainable surplus and then minimize
+// the total points purchased, tickets and known full-package price. Usually
+// one window suffices. Earlier-window limits are only needed when the relaxed
+// solution already qualified before this month with a larger surplus.
+function fitForMonth(groups, rows, target, at, prior, budget, maxExcess) {
+  const gap = Math.max(0, target - rows[at].total);
+  const choices = groups.map((group) => {
+    const distinct = new Map();
+    for (const o of group) {
+      const key = prior.length
+        ? [o.byMonth[at], ...prior.map((i) => o.byMonth[i])].join("/")
+        : o.byMonth[at];
+      const old = distinct.get(key);
+      if (!old || compareFitEffort(o, old) < 0) distinct.set(key, o);
+    }
+    return [...distinct.values()];
+  });
+  const remaining = Array(choices.length + 1).fill(0);
+  for (let i = choices.length - 1; i >= 0; i--)
+    remaining[i] =
+      remaining[i + 1] +
+      choices[i].reduce((n, o) => Math.max(n, o.byMonth[at]), 0);
+  let states = new Map([[0, { ...emptyFitPath, prior: prior.map(() => 0) }]]);
+  for (const [i, group] of choices.entries()) {
+    const next = new Map();
+    budget.remaining -= states.size * group.length;
+    if (budget.remaining < 0) return null;
+    for (const parent of states.values()) {
+      for (const option of group) {
+        const score = parent.score + option.byMonth[at];
+        if (
+          score + remaining[i + 1] < gap ||
+          rows[at].total + score > target + maxExcess
+        )
+          continue;
+        const history = prior.length
+          ? prior.map((month, k) => parent.prior[k] + option.byMonth[month])
+          : parent.prior;
+        if (prior.some((month, k) => rows[month].total + history[k] >= target))
+          continue;
+        const capped = Math.min(gap, score);
+        const key = prior.length ? [capped, ...history].join("/") : capped;
+        const old = next.get(key);
+        if (old && old.score < score) continue;
+        const candidate = addFare(parent, option);
+        if (!old || score < old.score || compareFitEffort(candidate, old) < 0)
+          next.set(key, { ...candidate, score, prior: history });
+      }
+    }
+    states = next;
+  }
+  let winner = null;
+  for (const path of states.values())
+    if (
+      !winner ||
+      path.score < winner.score ||
+      (path.score === winner.score && compareFitEffort(path, winner) < 0)
+    )
+      winner = path;
+  return winner;
+}
+
+function recommendFit(state, nowMonth) {
+  const t = term(state, nowMonth);
+  const base = forecast(state, nowMonth);
+  const empty = {
+    reason: t.reason,
+    basis: "fit",
+    fitMonth: null,
+    fitExcess: null,
+    reached: false,
+    cost: null,
+    earliest: null,
+    peak: null,
+    peakMonth: null,
+    gap: null,
+    picks: [],
+    incomplete: false,
+  };
+  if (t.reason) return empty;
+  if (state.plans.some((p) => p.required && !p.options.length))
+    return { ...empty, reason: "no-options" };
+  const plans = state.plans.filter((p) => p.options.length);
+  if (!plans.length) return { ...empty, reason: "no-plans" };
+  const rows = base.trajectory;
+  const groups = plans.map((plan) => {
+    const options = groupOptions(
+      plan.options,
+      !!plan.returnMonth && plan.returnMonth !== plan.month,
+    ).map((o) => {
+      const credits = monthlyCredits(plan, o)
+        .map((c) => ({ month: index(c.month), points: c.points }))
+        .filter((c) => c.month >= t.now && c.month <= t.end);
+      return {
+        planId: plan.id,
+        optionId: o.id,
+        points: o.points,
+        count: 1,
+        cash: o.price ?? 0,
+        missing: o.price === null ? 1 : 0,
+        byMonth: rows.map((_, i) =>
+          credits.reduce(
+            (n, c) =>
+              n +
+              (c.month >= effectiveStart(t, t.now + i) && c.month <= t.now + i
+                ? c.points
+                : 0),
+            0,
+          ),
+        ),
+      };
+    });
+    if (!plan.required)
+      options.unshift({
+        planId: plan.id,
+        optionId: null,
+        points: 0,
+        count: 0,
+        cash: 0,
+        missing: 0,
+        byMonth: rows.map(() => 0),
+      });
+    return options;
+  });
+  const basicGroups = groups.map((group) => {
+    const minimum = group.reduce((best, o) =>
+      compareFitEffort(o, best) < 0 ? o : best,
+    );
+    return group.filter(
+      (o) => o.points === minimum.points && o.count === minimum.count,
+    );
+  });
+  const canHit = (choices, at) =>
+    rows[at].total +
+      choices.reduce(
+        (total, group) =>
+          total + group.reduce((n, o) => Math.max(n, o.byMonth[at]), 0),
+        0,
+      ) >=
+    base.target;
+  // If the required trips at their basic levels are sufficient, never add an
+  // upgrade just to match a smaller post-expiry balance later.
+  const candidates = rows.some((_, i) => canHit(basicGroups, i))
+    ? basicGroups
+    : groups;
+  const budget = { remaining: 2500000 };
+  const possible = [];
+  let best = null,
+    bestPath = null;
+  for (const [at, row] of rows.entries()) {
+    if (!canHit(candidates, at)) continue;
+    if (
+      at &&
+      row.total <= rows[at - 1].total &&
+      !candidates.some((g) => g.some((o) => o.byMonth[at] > o.byMonth[at - 1]))
+    )
+      continue;
+    function consider(path) {
+      const result = fitResult(state, nowMonth, path);
+      if (
+        !best ||
+        result.fitExcess < best.fitExcess ||
+        (result.fitExcess === best.fitExcess &&
+          (compareFitEffort(path, bestPath) < 0 ||
+            (compareFitEffort(path, bestPath) === 0 &&
+              result.earliest < best.earliest)))
+      ) {
+        best = result;
+        bestPath = path;
+      }
+      return result;
+    }
+    const relaxed = fitForMonth(
+      candidates,
+      rows,
+      base.target,
+      at,
+      [],
+      budget,
+      best?.fitExcess ?? Infinity,
+    );
+    if (budget.remaining < 0) return { ...empty, reason: "too-complex" };
+    if (relaxed) {
+      const result = consider(relaxed);
+      const bound = row.total + relaxed.score - base.target;
+      if (
+        result.earliest !== row.month &&
+        (bound < best.fitExcess ||
+          (bound === best.fitExcess && compareFitEffort(relaxed, bestPath) < 0))
+      ) {
+        const constrained = fitForMonth(
+          candidates,
+          rows,
+          base.target,
+          at,
+          possible,
+          budget,
+          best.fitExcess,
+        );
+        if (budget.remaining < 0) return { ...empty, reason: "too-complex" };
+        if (constrained) consider(constrained);
+      }
+    }
+    possible.push(at);
+    if (row.total >= base.target) break;
+  }
+  if (best) return best;
+  const basic = basicGroups.reduce(
+    (p, g) =>
+      addFare(
+        p,
+        g.reduce((a, b) => (compareFitEffort(a, b) <= 0 ? a : b)),
+      ),
+    emptyFitPath,
+  );
+  return fitResult(state, nowMonth, basic);
+}
+
 // Compare real quotes when they achieve the best attainable result. If an
 // unpriced cabin can close a larger gap, advise on points alone. Using points
 // as the optimizer's objective minimizes the points bought across the whole
 // itinerary, including mandatory trips; that objective is never shown as cash.
-export function recommendPlanning(state, nowMonth) {
+export function recommendPlanning(state, nowMonth, preferences) {
   const plans = (state.plans ?? [])
     .filter((plan) => inPlanningHorizon(plan, nowMonth))
     .map((plan) => ({
       ...plan,
-      options: plan.options.filter((option) => !isGroupFare(option.label)),
+      options: eligibleOptions(plan.options, preferences),
     }));
-  const priced = recommend({ ...state, plans }, nowMonth);
+  const filtered = {
+    ...state,
+    plans: plans.filter((p) => p.required || p.options.length),
+  };
+  if (
+    preferences?.strategy &&
+    plans.length &&
+    plans.every((p) => !p.required)
+  ) {
+    const baseline = fitResult(filtered, nowMonth, emptyFitPath);
+    if (baseline.reached) return { ...baseline, basis: preferences.strategy };
+  }
+  if (preferences?.strategy === "fit") return recommendFit(filtered, nowMonth);
+  const priced = recommend(filtered, nowMonth);
   if (
     plans.some((plan) => plan.required && !plan.options.length) &&
     priced.reason === "missing-prices"
   )
-    return { ...priced, reason: "no-options", basis: "points" };
+    return {
+      ...priced,
+      reason: "no-options",
+      basis: preferences?.strategy ?? "points",
+    };
+  if (preferences?.strategy === "price") {
+    if (priced.reason || priced.reached) return { ...priced, basis: "price" };
+    // No quoted package can qualify. Keep the required trips at their lowest
+    // entered prices and leave optional trips out of the recommendation.
+    const picks = [];
+    let cost = 0;
+    for (const plan of plans.filter((p) => p.required)) {
+      const cheapest = plan.options
+        .filter((o) => o.price != null)
+        .reduce((a, b) =>
+          b.price < a.price || (a.price === b.price && b.points < a.points)
+            ? b
+            : a,
+        );
+      picks.push({ planId: plan.id, optionId: cheapest.id });
+      cost += cheapest.price;
+    }
+    const f = forecast(filtered, nowMonth, picks);
+    return {
+      ...priced,
+      basis: "price",
+      cost,
+      picks,
+      peak: f.peak,
+      peakMonth: f.peakMonth,
+      gap: f.target - f.peak,
+    };
+  }
   if (
     !priced.incomplete ||
     priced.reached ||

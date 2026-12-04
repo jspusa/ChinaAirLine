@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#f5f8f7" />
     <title>華航積分手帳｜晉級、續卡與訂票比較</title>
-    <link rel="stylesheet" href="./points.css?v=6" />
-    <link rel="stylesheet" href="./booking.css?v=6" />
+    <link rel="stylesheet" href="./points.css?v=7" />
+    <link rel="stylesheet" href="./booking.css?v=7" />
     <link rel="stylesheet" href="./forecast-chart.css?v=6" />
   </head>
   <body>
@@ -15,7 +15,32 @@
         <div class="brand">
           <span class="brand-mark" aria-hidden="true">✈︎</span> 華航積分手帳
         </div>
-        <span class="local-note">儲存在此瀏覽器</span>
+        <div class="mast-actions">
+          <span class="local-note">儲存在此瀏覽器</span>
+          <details class="fare-settings" id="fareSettings">
+            <summary id="settingsToggle">
+              <span aria-hidden="true">⚙︎</span> 設定
+            </summary>
+            <div class="fare-settings-panel">
+              <fieldset>
+                <legend>艙等顯示</legend>
+                <label
+                  ><input
+                    type="checkbox"
+                    id="hideBusinessExceptD"
+                    checked
+                  /><span>隱藏商務艙 C、J，保留 D</span></label
+                >
+                <label
+                  ><input type="checkbox" id="hideEconomyL" checked /><span
+                    >隱藏經濟艙特惠 L</span
+                  ></label
+                >
+              </fieldset>
+              <p>套用至艙等選單與訂票建議。</p>
+            </div>
+          </details>
+        </div>
       </div>
     </header>
 
@@ -220,6 +245,6 @@
       </details>
     </main>
     <noscript>請開啟 JavaScript 以記錄積分及比較訂票選項。</noscript>
-    <script type="module" src="./points-app.mjs?v=6"></script>
+    <script type="module" src="./points-app.mjs?v=7"></script>
   </body>
 </html>

@@ -1,11 +1,11 @@
 import { monthlyCredits } from "./trip-credit.mjs";
 import { rules, tierNames } from "./month-engine.mjs";
-import { forecast, recommendPlanning } from "./total-plan.mjs?v=6";
+import { forecast, recommendPlanning } from "./total-plan.mjs?v=7";
 import {
   formatGoalPercent,
   renderForecastChart,
 } from "./forecast-chart.mjs?v=6";
-import { renderBooking } from "./booking-ui.mjs?v=6";
+import { renderBooking } from "./booking-ui.mjs?v=7";
 import {
   KEY,
   fresh,
@@ -13,7 +13,7 @@ import {
   save,
   decodeImport,
   recover,
-} from "./planner-storage.mjs?v=6";
+} from "./planner-storage.mjs?v=7";
 import { V1_KEY, V2_KEY } from "./month-storage.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -202,6 +202,8 @@ function ledger(recommendation) {
       state,
       nowMonth: now,
       recommendation,
+      preferences: state.preferences,
+      onStrategyChange: (strategy) => changePreferences({ strategy }),
       onSave: (plans) => update({ plans }),
       onBook: book,
     });
@@ -306,7 +308,7 @@ function showProgress(row, projection, peakRow, hasData) {
 function render() {
   if (projectionCache?.state !== state || projectionCache.now !== now) {
     const recommendation = state.plans.length
-      ? recommendPlanning(state, now)
+      ? recommendPlanning(state, now, state.preferences)
       : null;
     const projection = forecast(state, now, recommendation?.picks);
     // If peaks tie, show the one that includes the most future points.
@@ -324,6 +326,8 @@ function render() {
   }
   const { projection: p, peakRow, recommendation } = projectionCache;
   const hasData = state.records.length > 0 || state.plans.length > 0;
+  for (const key of ["hideBusinessExceptD", "hideEconomyL"])
+    $(key).checked = state.preferences[key];
   $("tier").value = state.tier;
   $("mode").value = state.mode;
   for (const opt of $("mode").options)
@@ -377,6 +381,29 @@ function render() {
   $("migrationText").textContent = state.migrationNotice;
   ledger(recommendation);
 }
+function changePreferences(patch) {
+  const enteredPoints = $("entryPoints").value;
+  try {
+    update({ preferences: { ...state.preferences, ...patch } });
+  } catch (error) {
+    render();
+    notify(error.message);
+  }
+  if (tab !== "planned") $("entryPoints").value = enteredPoints;
+}
+for (const key of ["hideBusinessExceptD", "hideEconomyL"])
+  $(key).onchange = () => changePreferences({ [key]: $(key).checked });
+const settings = $("fareSettings");
+document.addEventListener("pointerdown", (event) => {
+  if (settings.open && !settings.contains(event.target)) settings.open = false;
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && settings.open) {
+    settings.open = false;
+    $("settingsToggle").focus();
+  }
+});
+
 for (const [key, b] of Object.entries(tabs)) b.onclick = () => switchTab(key);
 for (const id of ["tier", "mode", "memberStart", "memberEnd"])
   $(id).onchange = () => {

@@ -479,3 +479,260 @@ test("split-fare optimizer agrees with exhaustive monthly ledgers across both pr
     if (!actual.reached) assert.equal(actual.peak, expected.peak);
   }
 });
+
+const fit = (s, preferences = {}) =>
+  recommendPlanning(s, now, { strategy: "fit", ...preferences });
+const price = (s, preferences = {}) =>
+  recommendPlanning(s, now, { strategy: "price", ...preferences });
+
+test("fit minimizes the first qualifying surplus while the quoted strategy minimizes cash", () => {
+  const s = state(
+    [record(now, 310)],
+    [
+      trip(
+        "trip",
+        "2027-01",
+        true,
+        quote("base", 10, 12000),
+        quote("match", 50, null),
+        quote("promotion", 90, 0),
+      ),
+    ],
+  );
+  const r = fit(s);
+  assert.deepEqual(
+    [r.picks[0].optionId, r.earliest, r.fitMonth, r.fitExcess, r.cost],
+    ["match", "2027-01", "2027-01", 0, null],
+  );
+  assert.deepEqual(
+    [price(s).picks[0].optionId, price(s).cost],
+    ["promotion", 0],
+  );
+});
+
+test("fit respects the first qualifying month even when later expiry would mask surplus", () => {
+  const offer = (id, total, outbound, cash = null) => ({
+    ...quote(id, total, cash),
+    outboundPoints: outbound,
+  });
+  const p = {
+    ...trip(
+      "trip",
+      "2027-01",
+      true,
+      offer("basic", 10, 5),
+      offer("front-loaded", 100, 100, 0),
+      offer("mid", 80, 80),
+    ),
+    returnMonth: "2027-02",
+  };
+  const s = state([record("2026-02", 40), record(now, 260)], [p]);
+  assert.deepEqual([fit(s).picks[0].optionId, fit(s).fitExcess], ["mid", 20]);
+  // The outbound on the alternative fare stays below target, so its return is a genuine exact match.
+  p.options.push(offer("back-loaded", 100, 20, 30));
+  const r = fit(s);
+  assert.deepEqual(
+    [r.picks[0].optionId, r.fitMonth, r.fitExcess],
+    ["back-loaded", "2027-02", 0],
+  );
+});
+
+test("required basic fares suffice without an upgrade or optional trip after older points expire", () => {
+  const s = state(
+    [record("2026-02", 60), record(now, 300)],
+    [
+      trip(
+        "required",
+        "2027-01",
+        true,
+        quote("basic", 30, null),
+        quote("upgrade", 60, 100),
+      ),
+      trip("optional", "2027-02", false, quote("boost", 30, 0)),
+    ],
+  );
+  const r = fit(s);
+  assert.deepEqual(r.picks, [{ planId: "required", optionId: "basic" }]);
+  assert.deepEqual([r.fitMonth, r.fitExcess, r.cost], [now, 0, null]);
+  s.records[0].points += 10;
+  assert.deepEqual([fit(s).picks[0].optionId, fit(s).fitExcess], ["basic", 10]);
+});
+
+test("unreachable goals keep only basic required fares or the cheapest entered required quotes", () => {
+  const s = state(
+    [record(now, 100)],
+    [
+      trip(
+        "required",
+        "2027-01",
+        true,
+        quote("basic", 10, 80),
+        quote("discount", 20, 20),
+        quote("highest", 100, 99),
+      ),
+      trip("optional", "2027-02", false, quote("extra", 80, 0)),
+    ],
+  );
+  assert.deepEqual(
+    [fit(s).picks, fit(s).gap, fit(s).fitMonth],
+    [[{ planId: "required", optionId: "basic" }], 250, null],
+  );
+  assert.deepEqual(
+    [price(s).picks, price(s).gap, price(s).cost],
+    [[{ planId: "required", optionId: "discount" }], 240, 20],
+  );
+});
+
+test("both strategies obey hidden cabin settings on stored trips without losing original quotes", () => {
+  const opts = [
+    { ...quote("business", 50, 0), label: "商務艙靈活 J" },
+    { ...quote("rare", 60, 0), label: "經濟艙特惠 L" },
+    { ...quote("visible", 70, 10), label: "商務艙基本 D" },
+  ];
+  const s = state([record(now, 310)], [trip("required", now, true, ...opts)]);
+  const prefs = { hideBusinessExceptD: true, hideEconomyL: true };
+  for (const advise of [fit, price]) {
+    const r = advise(s, prefs);
+    assert.deepEqual(r.picks, [{ planId: "required", optionId: "visible" }]);
+    assert.equal(r.cost, 10);
+    assert.equal(
+      advise(state([], [trip("hidden", now, true, opts[0])]), prefs).reason,
+      "no-options",
+    );
+    assert.equal(
+      advise(state([], [trip("hidden", now, false, opts[0])]), prefs).reason,
+      "no-plans",
+    );
+  }
+  assert.equal(fit(s).picks[0].optionId, "business");
+  assert.equal(s.plans[0].options.length, 3);
+});
+
+test("first-qualification fit and selected fare effort agree with exhaustive cross-month combinations", () => {
+  let seed = 21008;
+  const random = (max) => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return Math.floor((seed / 4294967296) * max);
+  };
+  const month = (offset) =>
+    new Date(Date.UTC(2026, 11 + offset, 1)).toISOString().slice(0, 7);
+  const rank = (a, b) => {
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
+    return 0;
+  };
+  for (let trial = 0; trial < 120; trial++) {
+    const s = state([
+      record(month(-10), random(110)),
+      record(month(-8), random(100)),
+      record(now, 60 + random(145)),
+      record(month(3), random(80), "booked"),
+    ]);
+    for (let i = 0; i < 4; i++) {
+      const out = random(7),
+        back = out + random(4);
+      const options = Array.from({ length: 2 }, (_, k) => {
+        const first = random(10) * 5,
+          second = random(10) * 5;
+        return {
+          ...quote(
+            "fare" + k,
+            first + second,
+            random(3) === 0 ? null : random(6) * 10,
+          ),
+          outboundPoints: first,
+        };
+      });
+      s.plans.push({
+        ...trip("p" + i, month(out), random(3) !== 0, ...options),
+        returnMonth: month(back),
+      });
+    }
+    const required = s.plans.filter((p) => p.required);
+    const minimumPoints = required.reduce(
+      (n, p) => n + Math.min(...p.options.map((o) => o.points)),
+      0,
+    );
+    const choices = [];
+    const visit = (idx, picks, points, missing, cash) => {
+      if (idx === s.plans.length) {
+        const f = forecast(s, now, picks);
+        const i = f.trajectory.findIndex((r) => r.qualified);
+        if (i >= 0)
+          choices.push([
+            f.trajectory[i].total - f.target,
+            points,
+            picks.length,
+            missing,
+            missing ? 0 : cash,
+            i,
+          ]);
+        return;
+      }
+      const p = s.plans[idx];
+      if (!p.required) visit(idx + 1, picks, points, missing, cash);
+      for (const o of p.options)
+        visit(
+          idx + 1,
+          [...picks, { planId: p.id, optionId: o.id }],
+          points + o.points,
+          missing + Number(o.price === null),
+          cash + (o.price ?? 0),
+        );
+    };
+    visit(0, [], 0, 0, 0);
+    const r = fit(s);
+    assert.equal(r.reason, null, "portfolio " + trial);
+    const picked = r.picks.map((p) =>
+      s.plans
+        .find((plan) => plan.id === p.planId)
+        .options.find((o) => o.id === p.optionId),
+    );
+    const points = picked.reduce((n, o) => n + o.points, 0);
+    const f = forecast(s, now, r.picks);
+    assert.equal(r.reached, choices.length > 0);
+    assert.equal(r.gap, Math.max(0, f.target - f.peak));
+    if (!r.reached) {
+      assert.deepEqual(
+        [points, picked.length],
+        [minimumPoints, required.length],
+      );
+      continue;
+    }
+    const basic = choices.filter(
+      (c) => c[1] === minimumPoints && c[2] === required.length,
+    );
+    const expected = (basic.length ? basic : choices).sort(rank)[0];
+    assert.deepEqual(
+      [
+        r.fitExcess,
+        points,
+        picked.length,
+        picked.filter((o) => o.price === null).length,
+        r.cost ?? 0,
+        f.trajectory.findIndex((row) => row.month === r.fitMonth),
+      ],
+      expected,
+      "portfolio " + trial,
+    );
+  }
+});
+
+test("earned and booked alone can qualify when all optional quotes are unpriced or hidden", () => {
+  const q = { ...quote("unpriced", 100, null), label: "商務艙標準 C" };
+  const s = state(
+    [record(now, 300), record("2027-01", 60, "booked")],
+    [trip("optional", "2027-02", false, q)],
+  );
+  for (const advise of [price, fit]) {
+    for (const hideBusinessExceptD of [true, false]) {
+      const r = advise(s, { hideBusinessExceptD });
+      assert.deepEqual(
+        [r.reason, r.reached, r.earliest, r.picks, r.cost],
+        [null, true, "2027-01", [], 0],
+      );
+    }
+  }
+  s.plans[0].required = true;
+  assert.equal(price(s).reason, "missing-prices");
+  assert.equal(price(s, { hideBusinessExceptD: true }).reason, "no-options");
+});

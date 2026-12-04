@@ -1,4 +1,4 @@
-import { cities, fares } from "./fare.mjs";
+import { cities, fares } from "./fare.mjs?v=7";
 
 // Booking codes identify fare families; the class names and labels are shared
 // with older saved forms. https://www.china-airlines.com/tw/zh/member/miles/earning/flight
@@ -14,6 +14,22 @@ export const fareFamilies = [
   ["C", "商務艙標準"],
   ["J", "商務艙靈活"],
 ].map(([id, name]) => ({ id, name, label: name + " " + [...id].join("/") }));
+
+export const defaultFarePreferences = Object.freeze({
+  hideBusinessExceptD: true,
+  hideEconomyL: true,
+});
+
+function hiddenFamily(id, preferences) {
+  return (
+    (preferences?.hideBusinessExceptD && (id === "C" || id === "J")) ||
+    (preferences?.hideEconomyL && id === "L")
+  );
+}
+
+export function visibleFareFamilies(preferences) {
+  return fareFamilies.filter(({ id }) => !hiddenFamily(id, preferences));
+}
 
 const oldLabels = new Map(
   fareFamilies.map((family) => [family.name, family.label]),
@@ -58,6 +74,53 @@ export function chineseFareLabel(label) {
       .map(([, direction, code]) => direction + oldLabels.get(code))
       .join("、");
   return label;
+}
+
+// Match whole, known booking labels only. A personal quote can contain an
+// airport code or a letter such as C without being a business-class fare.
+const familyByLabel = new Map();
+for (const family of fareFamilies) {
+  for (const label of [family.id, family.name, family.label])
+    familyByLabel.set(label, family.id);
+  for (const code of family.id) {
+    familyByLabel.set(code, family.id);
+    familyByLabel.set(family.name + " " + code, family.id);
+  }
+}
+
+function allowedLeg(leg, preferences) {
+  const name = leg.trim().replace(/^(去程|回程)\s*/, "");
+  // Also accept a complete cabin and code without the fare-family name.
+  // Confirm the cabin matches CI's code before treating it as a fare label.
+  const cabin = /^(商務艙|豪華經濟艙|經濟艙)\s*([A-Z])(?:\s*艙)?$/.exec(name);
+  let key = name;
+  if (cabin) {
+    const [, cabinName, code] = cabin;
+    if (code === "G" && cabinName === "經濟艙") return false;
+    if (oldLabels.get(code)?.startsWith(cabinName)) key = code;
+  }
+  const label = oldLabels.get(key) ?? key.replace(/^([A-Z])\s*艙$/, "$1");
+  return (
+    !groupLabels.has(label) &&
+    !hiddenFamily(familyByLabel.get(label), preferences)
+  );
+}
+
+export function eligibleOptions(options, preferences) {
+  return options.flatMap((offer) => {
+    if (isGroupFare(offer.label)) return [];
+    const label = chineseFareLabel(offer.label);
+    const alternatives = label.split(/／(?!\s*回程)/);
+    const allowed = alternatives.filter((alternative) =>
+      alternative
+        .split(/(?:、|／|\/)\s*(?=回程)/)
+        .every((leg) => allowedLeg(leg, preferences)),
+    );
+    if (!allowed.length) return [];
+    return allowed.length === alternatives.length
+      ? [offer]
+      : [{ ...offer, label: allowed.join("／") }];
+  });
 }
 
 // Multiple real quotes may use different codes in the same fare family.
@@ -131,18 +194,24 @@ export function groupOptions(options, splitMonths = false) {
 
 // Estimated one-way points for each fareFamilies column, in order. The June
 // 2026 observations are route-specific calculator readings published by the
-// person who queried them. Other rows retain the site's own older estimates
-// (classic.html). Null means this source has no usable estimate for that cabin.
+// person who queried them. North America uses the published route table below.
+// Remaining rows retain the site's older estimates (classic.html). A null
+// means the source has no usable estimate for that cabin.
 const observed =
   "https://littlex.org/services/china-airlines-consulting-22routes-20260616/";
 const legacy = "./classic.html";
+const routeTable =
+  "https://jazztalk.tw/china-airlines-dynasty-member-new-system-guide/";
+// The published table explicitly lists these airports together. These are
+// planning estimates; an actual passenger's posted points take precedence.
+const northAmericaWest = [33, 40, 60, 85, 85, 90, 100, 105, 125, 140];
 const tokyo = [12, 16, 18, 24, 24, 26, 30, 32, 39, 43];
-const west = [null, 40, 60, 85, 85, 90, 100, 105, 125, 150];
+const legacyEurope = [null, 40, 60, 85, 85, 90, 100, 105, 125, 150];
 const longPacific = [null, 25, 40, 55, 55, 60, 65, 75, 85, 100];
 const routeData = {
   HAN: [observed, [6, 8, 10, 16, 16, 18, 22, 24, 30, 32]],
-  YVR: [legacy, west],
-  LAX: [legacy, west],
+  YVR: [routeTable, northAmericaWest],
+  LAX: [routeTable, northAmericaWest],
   TYO: [observed, tokyo],
   NRT: [observed, tokyo],
   HND: [observed, tokyo],
@@ -153,34 +222,60 @@ const routeData = {
   CTS: [observed, [14, 18, 20, 26, 26, 28, 32, 34, 40, 45]],
   ICN: [observed, [8, 10, 12, 18, 18, 20, 24, 26, 32, 34]],
   SGN: [observed, [null, 8, 10, 16, 16, 18, 22, 24, 30, 32]],
-  ONT: [legacy, west],
-  JFK: [legacy, [null, 45, 65, 90, 90, 95, 105, 110, 130, 180]],
+  ONT: [routeTable, northAmericaWest],
+  SEA: [routeTable, northAmericaWest],
+  SFO: [routeTable, northAmericaWest],
+  PHX: [routeTable, northAmericaWest],
+  JFK: [routeTable, [38, 45, 65, 90, 90, 95, 105, 110, 130, 145]],
   FRA: [observed, [33, 40, 60, 85, 85, 90, 100, 105, 125, 150]],
-  LHR: [legacy, west],
+  LHR: [legacy, legacyEurope],
   MEL: [legacy, longPacific],
   BNE: [observed, [18, 25, 40, 55, 55, 60, 65, 75, 85, 100]],
 };
+
+export const countries = [
+  ["US", "美國"],
+  ["JP", "日本"],
+  ["CA", "加拿大"],
+  ["VN", "越南"],
+  ["SG", "新加坡"],
+  ["KR", "韓國"],
+  ["AU", "澳洲"],
+  ["DE", "德國"],
+  ["GB", "英國"],
+].map(([id, label]) => ({ id, label }));
+
+const sourceLabels = new Map([
+  [observed, "積分查詢紀錄"],
+  [routeTable, "航線對照表估值"],
+  [legacy, "舊版航線估值"],
+]);
 
 export const routes = cities.map((city) => {
   const [sourceUrl] = routeData[city.id];
   return {
     id: city.id,
-    label: city.short,
-    sourceLabel: sourceUrl === observed ? "積分查詢紀錄" : "舊版航線估值",
+    label: city.label,
+    short: city.short,
+    countryCode: city.countryCode,
+    country: countries.find(({ id }) => id === city.countryCode).label,
+    sourceLabel: sourceLabels.get(sourceUrl),
     sourceUrl,
   };
 });
 
-export function oneWayOptions(routeId) {
+export function oneWayOptions(routeId, preferences) {
   const row = Object.hasOwn(routeData, routeId) ? routeData[routeId][1] : null;
   if (!row) return [];
   return fareFamilies.flatMap(({ id, label }, i) =>
-    row[i] === null ? [] : [{ id, label, points: row[i] }],
+    row[i] === null || hiddenFamily(id, preferences)
+      ? []
+      : [{ id, label, points: row[i] }],
   );
 }
 
-export function automaticOptions(routeId, splitMonths = false) {
-  const roundTrips = oneWayOptions(routeId).map((fare) => ({
+export function automaticOptions(routeId, splitMonths = false, preferences) {
+  const roundTrips = oneWayOptions(routeId, preferences).map((fare) => ({
     id: fare.id,
     label: fare.label,
     points: fare.points * 2,
@@ -216,8 +311,9 @@ export function mixedOptions(
   outbound = "",
   inbound = "",
   splitMonths = false,
+  preferences,
 ) {
-  const fares = oneWayOptions(routeId);
+  const fares = oneWayOptions(routeId, preferences);
   const returnChoices = legChoices(fares, inbound);
   const rank = new Map(fares.map((fare, i) => [fare.id, i]));
   const totals = new Map();
@@ -248,4 +344,29 @@ export function mixedOptions(
       ...(splitMonths ? { outboundPoints } : {}),
       price: null,
     }));
+}
+
+// Save one representative for every point allocation and visibility setting.
+// This keeps an allowed alternative available if the original representative
+// disappears when the user hides a cabin. Editing settings never rewrites a quote.
+export function mixedCatalogOptions(
+  routeId,
+  outbound = "",
+  inbound = "",
+  splitMonths = false,
+) {
+  const catalog = new Map();
+  for (const hideBusinessExceptD of [false, true]) {
+    for (const hideEconomyL of [false, true]) {
+      const options = mixedOptions(routeId, outbound, inbound, splitMonths, {
+        hideBusinessExceptD,
+        hideEconomyL,
+      });
+      for (const option of options) catalog.set(option.label, option);
+    }
+  }
+  return [...catalog.values()].sort(
+    (a, b) =>
+      a.points - b.points || (a.outboundPoints ?? 0) - (b.outboundPoints ?? 0),
+  );
 }
