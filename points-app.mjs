@@ -5,7 +5,7 @@ import {
   formatGoalPercent,
   renderForecastChart,
 } from "./forecast-chart.mjs?v=13";
-import { renderBooking } from "./booking-ui.mjs?v=12";
+import { renderBooking } from "./booking-ui.mjs?v=14";
 import {
   KEY,
   fresh,
@@ -94,6 +94,7 @@ let state = fresh(),
   now = thisMonth(),
   selected = now,
   editingId = null,
+  bookedEditorOpen = false,
   blocked = "";
 try {
   state = load(localStorage);
@@ -130,6 +131,7 @@ function switchTab(value) {
   tab = value;
   selected = now;
   editingId = null;
+  bookedEditorOpen = false;
   $("entryError").textContent = "";
   render();
   notify(blocked);
@@ -160,19 +162,33 @@ function entryMonths() {
     tab === "past" ? b.localeCompare(a) : a.localeCompare(b),
   );
 }
-function showEditor(refreshMonths = true) {
+function showEditor({
+  refreshMonths = true,
+  preserveBookedDraft = false,
+} = {}) {
   if (tab === "planned") return;
+  const booked = tab === "booked";
+  const collapsed = booked && !bookedEditorOpen;
+  $("entryForm").hidden = collapsed;
+  $("entryHelp").hidden = collapsed;
+  $("bookedAdd").hidden = !collapsed;
+  $("bookedAdd").setAttribute("aria-expanded", String(bookedEditorOpen));
+  if (collapsed) {
+    $("entryTitle").textContent = "已訂行程";
+    return;
+  }
   if (refreshMonths) {
     const allowed = entryMonths();
     if (!allowed.includes(selected)) selected = now;
     selectMonths($("entryMonth"), allowed, selected, false);
   }
   const row = currentRow();
-  const booked = tab === "booked";
   $("entryNameField").hidden = !booked;
-  $("entryName").value = row?.name ?? "";
   $("entryPointsLabel").textContent = booked ? "這筆積分" : "當月總積分";
-  $("entryPoints").value = row ? row.points : "";
+  if (!booked || !preserveBookedDraft) {
+    $("entryName").value = row?.name ?? "";
+    $("entryPoints").value = row ? row.points : "";
+  }
   $("entrySave").textContent = booked
     ? row
       ? "更新行程"
@@ -186,7 +202,29 @@ function showEditor(refreshMonths = true) {
       : "新增行程"
     : "過去每月積分";
   $("deleteEdit").hidden = !row;
-  $("cancelEdit").hidden = !booked || !row;
+  $("cancelEdit").hidden = !booked;
+}
+function openRecordEditor(row) {
+  selected = row?.month ?? now;
+  editingId = row?.id ?? null;
+  bookedEditorOpen = tab === "booked";
+  $("entryError").textContent = "";
+  showEditor();
+  if (!row) {
+    $("entryMonth").focus();
+    return;
+  }
+  const field = bookedEditorOpen ? $("entryName") : $("entryPoints");
+  field.focus();
+  field.select();
+}
+function closeBookedEditor() {
+  editingId = null;
+  bookedEditorOpen = false;
+  selected = now;
+  $("entryError").textContent = "";
+  showEditor();
+  $("bookedAdd").focus();
 }
 function book(planId, optionId) {
   const plan = state.plans.find((p) => p.id === planId),
@@ -235,6 +273,7 @@ function post(record) {
         row,
       ],
     });
+    if (editingId === record.id) closeBookedEditor();
     notify("已轉入過去已入帳。");
   } catch (e) {
     notify(e.message);
@@ -282,60 +321,52 @@ function ledger(recommendation) {
   for (const [index, [month, entries]] of [...months].entries()) {
     const item = element("section", "month-group");
     item.classList.toggle("month-alternate", index % 2 === 1);
-    const head = element("div", "month-head");
+    const head = element("div", "month-record month-head");
+    const monthLabel = element("div", "month-label");
+    monthLabel.append(element("h3", "", label(month)));
     const sum = entries.reduce((n, row) => n + row.points, 0);
-    head.append(
-      element("h3", "", label(month)),
-      element("b", "month-sum", fmt(sum) + " 分"),
-    );
+    head.append(monthLabel, element("b", "month-sum", fmt(sum) + " 分"));
     item.append(head);
+    const single = entries.length === 1;
+    const booked = tab === "booked";
     for (const [number, row] of entries.entries()) {
-      const booked = tab === "booked";
       const title =
-        row.name ||
-        (entries.length === 1 ? "已訂行程" : "已訂行程 " + (number + 1));
-      const detail = booked ? element("div", "booked-record") : head;
-      if (booked) {
-        const summary = element("div", "booked-summary");
-        const meta = element("div", "booked-meta");
-        if (row.leg)
-          meta.append(
-            element(
-              "span",
-              "booked-leg",
-              row.leg === "outbound" ? "去程" : "回程",
-            ),
-          );
-        meta.append(element("span", "booked-points", fmt(row.points) + " 分"));
-        summary.append(element("h4", "trip-title booked-name", title), meta);
-        detail.append(summary);
+        row.name || (single ? "已訂行程" : "已訂行程 " + (number + 1));
+      const detail = single ? head : element("div", "month-record");
+      const summary = single ? monthLabel : element("div", "month-label");
+      if (!single) {
+        detail.append(
+          summary,
+          element("b", "month-sum", fmt(row.points) + " 分"),
+        );
+        item.append(detail);
+      }
+      if (booked) detail.classList.add("booked-record");
+      if (booked && (row.name || !single))
+        summary.append(element("h4", "trip-title booked-name", title));
+      const leg = row.leg ? (row.leg === "outbound" ? "去程" : "回程") : "";
+      if (leg) summary.append(element("span", "booked-leg", leg));
+      const recordLabel = [label(month), booked && title, leg]
+        .filter(Boolean)
+        .join(" ");
+      if (booked && row.month <= now) {
+        const transfer = button(
+          "轉已入帳",
+          () => post(row),
+          "將 " + recordLabel + " 轉已入帳",
+        );
+        transfer.classList.add("booked-post");
+        summary.append(transfer);
       }
       const actions = element("div", "month-actions");
-      if (booked && row.month <= now)
-        actions.append(
-          button("轉已入帳", () => post(row), "將" + title + "轉已入帳"),
-        );
       actions.append(
-        button(
-          "編輯",
-          () => {
-            selected = row.month;
-            editingId = row.id;
-            $("entryError").textContent = "";
-            showEditor();
-            const field = booked ? $("entryName") : $("entryPoints");
-            field.focus();
-            field.select();
-          },
-          "編輯 " + label(month) + (booked ? " " + title : ""),
-        ),
+        button("編輯", () => openRecordEditor(row), "編輯 " + recordLabel),
       );
       detail.append(actions);
-      if (booked) item.append(detail);
     }
     list.append(item);
   }
-  showEditor();
+  showEditor({ preserveBookedDraft: true });
 }
 const contributionLabels = {
   earned: "已累積",
@@ -496,7 +527,11 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-for (const [key, b] of Object.entries(tabs)) b.onclick = () => switchTab(key);
+for (const [key, b] of Object.entries(tabs)) {
+  b.onclick = () => {
+    if (tab !== key) switchTab(key);
+  };
+}
 for (const id of ["tier", "mode", "memberStart", "memberEnd"])
   $(id).onchange = () => {
     const value = $(id).value;
@@ -523,16 +558,18 @@ $("entryMonth").onchange = (e) => {
   $("entryError").textContent = "";
   // Leave the active native picker in place. Booked drafts can move month
   // without clearing the name or points the user has already entered.
-  if (tab === "past") showEditor(false);
+  if (tab === "past") showEditor({ refreshMonths: false });
 };
-$("cancelEdit").onclick = () => {
-  editingId = null;
-  $("entryError").textContent = "";
-  showEditor();
-};
+$("bookedAdd").onclick = () => openRecordEditor(null);
+$("cancelEdit").onclick = closeBookedEditor;
 $("entryForm").onsubmit = (e) => {
   e.preventDefault();
-  if (tab === "planned" || !$("entryForm").reportValidity()) return;
+  if (
+    tab === "planned" ||
+    $("entryForm").hidden ||
+    !$("entryForm").reportValidity()
+  )
+    return;
   try {
     const old = currentRow(),
       points = $("entryPoints").valueAsNumber,
@@ -552,12 +589,16 @@ $("entryForm").onsubmit = (e) => {
         ? state.records.map((r) => (r === old ? row : r))
         : [...state.records, row],
     });
-    editingId = null;
-    const next = shift(month, -1);
-    if (tab === "past" && !old && entryMonths().includes(next)) selected = next;
-    showEditor();
-    $("entryError").textContent = "";
-    $("entryPoints").focus();
+    if (tab === "booked") {
+      closeBookedEditor();
+    } else {
+      editingId = null;
+      const next = shift(month, -1);
+      if (!old && entryMonths().includes(next)) selected = next;
+      showEditor();
+      $("entryError").textContent = "";
+      $("entryPoints").focus();
+    }
     notify(label(month) + " 已儲存。");
   } catch (err) {
     $("entryError").textContent = err.message;
@@ -579,8 +620,11 @@ $("deleteEdit").onclick = () => {
     return;
   try {
     update({ records: state.records.filter((r) => r !== row) });
-    editingId = null;
-    showEditor();
+    if (tab === "booked") closeBookedEditor();
+    else {
+      editingId = null;
+      showEditor();
+    }
     notify("已刪除。");
   } catch (e) {
     notify(e.message);
@@ -648,6 +692,7 @@ window.addEventListener("storage", (e) => {
     state = load(localStorage);
     blocked = "";
     editingId = null;
+    bookedEditorOpen = false;
     resetPlanner();
     render();
     notify("已同步其他分頁。");

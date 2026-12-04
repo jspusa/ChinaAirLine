@@ -1345,9 +1345,7 @@ function drawSession(root, session) {
 export function renderBooking(root, context) {
   if (!sessions.has(root))
     sessions.set(root, {
-      draft: context.state.plans?.length
-        ? null
-        : draftFrom(null, context.nowMonth),
+      draft: null,
       original: null,
       error: "",
     });

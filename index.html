@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#ffffff" />
     <title>華航積分手帳｜晉級、續卡與訂票比較</title>
-    <link rel="stylesheet" href="./points.css?v=9" />
+    <link rel="stylesheet" href="./points.css?v=14" />
     <link rel="stylesheet" href="./booking.css?v=12" />
     <link rel="stylesheet" href="./forecast-chart.css?v=13" />
-    <link rel="stylesheet" href="./journal.css?v=12" />
+    <link rel="stylesheet" href="./journal.css?v=14" />
     <link rel="stylesheet" href="./tiers.css?v=12" />
   </head>
   <body>
@@ -206,10 +206,22 @@
         </div>
         <div id="monthlySection">
           <div class="entry-heading">
-            <h2 id="entryTitle">過去每月積分</h2>
+            <div class="entry-heading-line">
+              <h2 id="entryTitle">過去每月積分</h2>
+              <button
+                type="button"
+                class="subtle"
+                id="bookedAdd"
+                aria-expanded="false"
+                aria-controls="entryForm"
+                hidden
+              >
+                ＋ 新增行程
+              </button>
+            </div>
             <p class="hint" id="entryHelp">選月份，填入當月總分。</p>
           </div>
-          <form id="entryForm">
+          <form id="entryForm" hidden>
             <div class="core-fields">
               <label
                 >月份<select id="entryMonth" required>
@@ -239,7 +251,7 @@
             </div>
             <div class="edit-actions">
               <button type="button" class="subtle" id="cancelEdit" hidden>
-                取消編輯
+                取消
               </button>
               <button type="button" class="delete" id="deleteEdit" hidden>
                 刪除這筆
@@ -279,6 +291,6 @@
       </details>
     </main>
     <noscript>請開啟 JavaScript 以記錄積分及比較訂票選項。</noscript>
-    <script type="module" src="./points-app.mjs?v=13"></script>
+    <script type="module" src="./points-app.mjs?v=14"></script>
   </body>
 </html>

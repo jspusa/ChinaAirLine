@@ -406,6 +406,16 @@ main .ledger {
 .entry-heading {
   padding: 24px 0 17px;
 }
+.entry-heading-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#bookedAdd {
+  min-height: 44px;
+  white-space: nowrap;
+}
 .entry-heading h2,
 .bp-head h2,
 .record-heading {
@@ -549,6 +559,9 @@ main .ledger {
   }
   #monthlySection {
     grid-template-columns: 1fr;
+  }
+  #entryForm[hidden] + .ledger-list {
+    margin-top: 0;
   }
   .ledger-list {
     grid-column: 1;

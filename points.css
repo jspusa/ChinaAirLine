@@ -76,7 +76,6 @@ a {
 .goal-line,
 .progress-overview,
 .forecast-line,
-.month-head,
 .tools-content,
 .edit-actions,
 .migration {
@@ -402,38 +401,6 @@ a {
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.booked-record {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px 16px;
-  min-width: 0;
-  padding: 12px 9px;
-  border-block-end: 1px solid var(--line);
-}
-.booked-summary {
-  min-width: 0;
-}
-.booked-meta {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 0.83rem;
-}
-.booked-points {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-@media (max-width: 520px) {
-  .booked-record {
-    column-gap: 8px;
-  }
-  .booked-record .month-actions {
-    max-width: 78px;
-  }
-}
 .primary,
 .subtle,
 .delete,
@@ -483,26 +450,63 @@ a {
 }
 .month-group {
   margin-top: 4px;
+  border-radius: 10px;
+  background: var(--month-bg);
 }
 .month-alternate {
   --month-bg: #f0f5f2;
   --month-color: #8eaba4;
 }
-.month-head {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  row-gap: 4px;
-  padding: 5px 9px;
-  border-left: 2px solid var(--month-color);
-  background: var(--month-bg);
+.month-record {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content max-content;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 44px;
+  padding: 6px 9px;
+}
+@supports (grid-template-columns: subgrid) {
+  #recordList {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content max-content;
+    column-gap: 8px;
+  }
+  .month-group,
+  .month-record {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+}
+.month-record + .month-record {
+  border-top: 1px solid var(--line);
+}
+.month-label {
+  min-width: 0;
+}
+.booked-name,
+.booked-leg {
+  display: inline;
+}
+.booked-leg {
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.booked-name + .booked-leg {
+  margin-inline-start: 0.45em;
+}
+.month-label .booked-post {
+  display: block;
+  padding-inline: 0;
 }
 .month-head h3,
 .month-sum {
   font-size: 0.85rem;
   font-weight: 650;
 }
-.month-head .month-sum {
-  margin-inline-start: auto;
+.month-sum {
+  justify-self: end;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
