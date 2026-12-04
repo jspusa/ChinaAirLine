@@ -1,0 +1,83 @@
+/* The four thumbnails come from China Airlines' official member-tiers page:
+   https://www.china-airlines.com/tw/zh/member/planning/introduction/member-tiers */
+[data-tier="dynasty"],
+#tier option[value="dynasty"] {
+  --tier-ink: #52606b;
+}
+[data-tier="gold"],
+#tier option[value="gold"] {
+  --tier-ink: #80590e;
+}
+[data-tier="emerald"],
+#tier option[value="emerald"] {
+  --tier-ink: #23603d;
+}
+[data-tier="paragon"],
+#tier option[value="paragon"] {
+  --tier-ink: #222431;
+}
+.tier-picker {
+  position: relative;
+  display: block;
+}
+.tier-picker img {
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 24px;
+  pointer-events: none;
+}
+.goal-pickers .tier-picker select {
+  padding-inline-start: 51px;
+  padding-inline-end: 24px;
+  font-weight: 650;
+}
+.tier-picker select,
+#tier option,
+.goal-line .tier-mark {
+  color: var(--tier-ink);
+}
+.tier-goal,
+.tier-mark {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.tier-goal {
+  gap: 7px;
+}
+.goal-line .tier-mark {
+  gap: 6px;
+  font-size: inherit;
+}
+.tier-image {
+  width: 48px;
+  height: 32px;
+  flex: none;
+}
+.goal-line .tier-action {
+  color: var(--muted);
+  font: 550 0.85em/1.1 var(--ui);
+}
+@media (max-width: 850px) {
+  .tier-image {
+    width: 36px;
+    height: 24px;
+  }
+  .tier-goal,
+  .goal-line .tier-mark {
+    gap: 4px;
+  }
+}
+@media (max-width: 370px) {
+  .goal-line .tier-goal {
+    font-size: 1rem;
+  }
+  .tier-image {
+    width: 30px;
+    height: 20px;
+  }
+}

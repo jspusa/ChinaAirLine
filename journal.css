@@ -25,9 +25,9 @@
   --blue-soft: #eef6ff;
   --blue-ink: #005eb9;
   --field-border: #a7b5c6;
-  --earned: #248a3d;
-  --booked: #eeb818;
-  --planned: #84909e;
+  --earned: #0071e3;
+  --booked: #248a3d;
+  --planned: #eeb818;
   --month-bg: transparent;
   --month-color: transparent;
   --card-shadow: none;
@@ -363,16 +363,6 @@ main .forecast-chart {
 .forecast-chart [data-chart-value] {
   margin-top: 0;
 }
-.chart-legend {
-  color: var(--muted);
-  font-size: 0.74rem;
-  gap: 4px 15px;
-}
-.chart-legend span::before {
-  border-radius: var(--curve-pill);
-  width: 8px;
-  height: 4px;
-}
 main .ledger {
   margin: 26px 0 0;
   padding: 0;
@@ -686,9 +676,6 @@ main .ledger {
   .chart-month-nav button {
     width: 40px;
   }
-  .chart-legend {
-    margin-top: 1px;
-  }
   main .ledger {
     margin-top: 13px;
   }
@@ -712,16 +699,6 @@ main .ledger {
   .core-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-/* The chart and main readout share the selected month and the same three inks. */
-.spread .chart-legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 @media (max-width: 680px) {
   .progress-overview {
@@ -748,9 +725,6 @@ main .ledger {
   }
   .ledger[data-tab="booked"] .core-fields {
     grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
-  }
-  .forecast-chart figcaption {
-    gap: 0;
   }
 }
 
@@ -918,5 +892,41 @@ main .ledger {
   }
   .entry-heading {
     padding-block: 8px 6px;
+  }
+}
+@media (max-width: 390px) and (max-height: 620px) {
+  .progress-legend {
+    grid-template-columns: repeat(3, minmax(0, max-content));
+    justify-content: space-between;
+    column-gap: 4px;
+  }
+  .ledger[data-tab="booked"] .entry-heading {
+    padding-block: 5px;
+  }
+  .ledger[data-tab="booked"] .core-fields {
+    gap: 6px 8px;
+  }
+  .ledger[data-tab="booked"] .core-fields > label {
+    position: relative;
+    display: block;
+    height: 46px;
+    padding: 3px 10px;
+    border: 1px solid var(--field-border);
+    border-radius: var(--curve-field);
+    background: var(--surface);
+    font-size: 0.72rem;
+    line-height: 1.2;
+    color: var(--muted);
+  }
+  .ledger[data-tab="booked"] .core-fields :is(select, input) {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    padding-block: 16px 1px;
+    background-color: transparent;
+    border-color: transparent;
+  }
+  .ledger[data-tab="booked"] .core-fields > label:focus-within {
+    border-color: var(--blue);
   }
 }

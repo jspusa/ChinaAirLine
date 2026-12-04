@@ -360,21 +360,41 @@
   }
 }
 
-/* Mark the cabins that can change with the forecast. */
-.bp-form select.bp-auto-cabin,
-.bp-month .bp-undecided {
-  color: var(--blue-ink, var(--blue));
+#bookingRoot {
+  --cabin-pending-ink: #704b00;
+  --cabin-pending-fill: #fff2bf;
+}
+#bookingForm select.bp-auto-cabin,
+.bp-plan .bp-undecided {
+  color: var(--cabin-pending-ink);
+  background-color: var(--cabin-pending-fill);
   font-weight: 650;
 }
-.bp-form select.bp-auto-cabin {
-  border-color: #84afda;
+#bookingForm select.bp-auto-cabin {
+  border-color: #c69b32;
 }
-.bp-month .bp-undecided {
+.bp-cabin-field,
+.bp-cabin-status {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 0.8rem;
+}
+.bp-cabin-field {
+  margin-block: 8px;
+}
+.bp-cabin-status {
+  margin-bottom: 3px;
+}
+.bp-plan .bp-undecided {
   display: inline-block;
+  border-radius: 5px;
+  padding: 2px 7px;
 }
 .bp-draft-pick {
   display: block;
-  color: var(--blue-ink, var(--blue));
+  color: var(--ink);
 }
 
 /* An explicitly chosen cabin keeps its status when the forecast changes. */

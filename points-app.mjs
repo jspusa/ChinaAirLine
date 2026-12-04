@@ -4,8 +4,8 @@ import { forecast, recommendPlanning } from "./total-plan.mjs?v=11";
 import {
   formatGoalPercent,
   renderForecastChart,
-} from "./forecast-chart.mjs?v=11";
-import { renderBooking } from "./booking-ui.mjs?v=11";
+} from "./forecast-chart.mjs?v=12";
+import { renderBooking } from "./booking-ui.mjs?v=12";
 import {
   KEY,
   fresh,
@@ -55,6 +55,32 @@ function element(tag, cls, text) {
   if (cls) node.className = cls;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+const tierCard = (tier) => "./assets/tiers/" + tier + ".webp";
+function tierMark(tier) {
+  const mark = element("span", "tier-mark");
+  mark.dataset.tier = tier;
+  const card = element("img", "tier-image");
+  card.alt = "";
+  card.src = tierCard(tier);
+  card.width = 48;
+  card.height = 32;
+  mark.append(card, tierNames[tier]);
+  return mark;
+}
+function showTierGoal(tier, goal, renewal) {
+  const title = $("goalTitle");
+  const target = goal?.targetTier;
+  const goalKey = tier + "-" + (renewal ? "renew" : target);
+  if (title.dataset.goal === goalKey) return;
+  title.dataset.goal = goalKey;
+  $("tierPicker").dataset.tier = tier;
+  $("tierPreview").src = tierCard(tier);
+  title.replaceChildren(tierMark(tier));
+  if (renewal) title.append(element("span", "tier-action", "續卡"));
+  else if (target) {
+    title.append(element("span", "tier-action", " → "), tierMark(target));
+  } else title.append(element("span", "tier-action", "最高卡等"));
 }
 function button(text, onClick, accessible) {
   const node = element("button", "record-edit", text);
@@ -408,11 +434,7 @@ function render(updatedRecommendation) {
     "https://www.china-airlines.com/tw/zh/member/planning/introduction/member-tiers" +
     (state.tier === "dynasty" ? "" : "?tab=" + state.tier);
   const goal = rules[state.tier][state.mode];
-  $("goalTitle").textContent = renewal
-    ? tierNames[state.tier] + "續卡"
-    : tierNames[state.tier] +
-      " → " +
-      (goal ? tierNames[goal.targetTier] : "最高卡等");
+  showTierGoal(state.tier, goal, renewal);
   $("periodText").textContent = renewal ? "當期會籍" : "滾動 12 個月";
   const issues = {
     unsupported: "請選適用的目標",

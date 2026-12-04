@@ -538,9 +538,9 @@ function fixedCabin(plan) {
     : "去程" + cabinLabel(outbound) + "、回程" + cabinLabel(inbound);
 }
 
-function markCabin(control, enabled, code) {
-  control.classList.toggle("bp-fixed-cabin", enabled && !!code);
-  control.classList.toggle("bp-auto-cabin", enabled && !code);
+function markCabin(control, code) {
+  control.classList.toggle("bp-fixed-cabin", !!code);
+  control.classList.toggle("bp-auto-cabin", !code);
 }
 
 function undecidedCabin(selection) {
@@ -548,6 +548,24 @@ function undecidedCabin(selection) {
   if (!selection.outbound) return "去程尚未決定";
   if (!selection.inbound) return "回程尚未決定";
   return "";
+}
+
+function pendingCabinStatus(plan) {
+  if (plan.cabinMode !== "auto") return null;
+  const pending = undecidedCabin(plan.legSelection);
+  if (!pending) return null;
+  const { outbound, inbound } = plan.legSelection ?? {};
+  const line = node("div", "bp-cabin-status");
+  if (outbound)
+    line.append(
+      node("span", "bp-fixed-cabin", "去程已指定 " + cabinLabel(outbound)),
+    );
+  line.append(node("span", "bp-undecided", pending));
+  if (inbound)
+    line.append(
+      node("span", "bp-fixed-cabin", "回程已指定 " + cabinLabel(inbound)),
+    );
+  return line;
 }
 
 function pointEntered(value) {
@@ -626,7 +644,13 @@ function planForm(
   const cabinChoices = (current, isReturn) => {
     const routeFares = oneWayOptions(draft.destination, preferences);
     const choices = [{ id: "", label: "尚未決定（自動建議）" }, ...routeFares];
-    if (isReturn) choices.unshift({ id: "same", label: "沿用去程" });
+    if (isReturn)
+      choices.unshift({
+        id: "same",
+        label: legSelection(draft).outbound
+          ? "沿用去程"
+          : "沿用去程（尚未決定）",
+      });
     if (current && !choices.some((o) => o.id === current)) {
       const family = fareFamilies.find((f) => f.id.includes(current));
       const visible = routeFares.some((o) => o.id.includes(current));
@@ -793,16 +817,12 @@ function planForm(
         legs.outbound,
       );
       outbound.disabled = !draft.destination;
-      markCabin(outbound, !!draft.destination, legs.outbound);
+      markCabin(outbound, legs.outbound);
       if (inbound) {
         const current = draft.mode === "same" ? "same" : legs.inbound;
         updateChoices(inbound, cabinChoices(current, true), current);
         inbound.disabled = !draft.destination;
-        markCabin(
-          inbound,
-          !!draft.destination,
-          current === "same" ? legs.outbound : current,
-        );
+        markCabin(inbound, current === "same" ? legs.outbound : current);
       }
     }
     if (returnMonth)
@@ -908,7 +928,14 @@ function addHeader(table, labels) {
   }
 }
 
-function optionTable(plan, options, pickedId, book, fixedLabel = "") {
+function optionTable(
+  plan,
+  options,
+  pickedId,
+  book,
+  fixedLabel = "",
+  pendingStatus = null,
+) {
   const table = node("table", "bp-table bp-comparison");
   table.setAttribute("aria-label", plan.name + " 的票種比較");
   const priced = plan.options.some((o) => o.price != null);
@@ -919,10 +946,11 @@ function optionTable(plan, options, pickedId, book, fixedLabel = "") {
   for (const o of options) {
     const tr = tbody.insertRow();
     const title = tr.insertCell();
+    if (pendingStatus) title.append(pendingStatus);
     if (o.ids.includes(pickedId)) {
       tr.className = "recommendedOption";
       if (!fixedLabel) {
-        const star = node("span", "bp-star", "★ ");
+        const star = node("span", "bp-star", pendingStatus ? "★ 建議 " : "★ ");
         star.setAttribute("aria-label", "建議選擇");
         title.append(star);
       }
@@ -998,22 +1026,7 @@ function planCard(
   ].filter(Boolean);
   const meta = node("div", "bp-month", status.join(" · "));
   const fixed = fixedCabin(plan);
-  const undecided =
-    plan.cabinMode === "auto" && undecidedCabin(plan.legSelection);
-  if (undecided) {
-    const { outbound, inbound } = plan.legSelection ?? {};
-    if (outbound)
-      meta.append(
-        " · ",
-        node("span", "bp-fixed-cabin", "去程已指定 " + cabinLabel(outbound)),
-      );
-    meta.append(" · ", node("span", "bp-undecided", undecided));
-    if (inbound)
-      meta.append(
-        " · ",
-        node("span", "bp-fixed-cabin", "回程已指定 " + cabinLabel(inbound)),
-      );
-  }
+  const pendingStatus = pendingCabinStatus(plan);
   desc.append(meta, node("h3", "trip-title", plan.name));
   const actions = node("div", "bp-plan-actions");
   actions.append(
@@ -1049,9 +1062,23 @@ function planCard(
         : null;
   if (main)
     section.append(
-      optionTable(visiblePlan, [main], pick?.optionId, book, fixed),
+      optionTable(
+        visiblePlan,
+        [main],
+        pick?.optionId,
+        book,
+        fixed,
+        pendingStatus,
+      ),
     );
-  else if (fixed) meta.append(" · ", node("span", "bp-fixed-cabin", fixed));
+  else if (pendingStatus || fixed) {
+    const line = node("div", "bp-cabin-field");
+    line.append(
+      node("span", "", "艙等"),
+      pendingStatus ?? node("span", "bp-fixed-cabin", fixed),
+    );
+    section.append(line);
+  }
   const others = options.filter((o) => o !== (suggested ?? main));
   if (others.length) {
     const details = node("details", "bp-alternatives");
