@@ -776,7 +776,15 @@ main .ledger {
   }
 }
 @media (max-width: 370px) {
+  .period-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .core-fields > label:has(#entryMonth),
+  #entryNameField,
   .bp-fields .bp-field {
     grid-column: 1 / -1;
+  }
+  .core-fields .primary {
+    grid-column: auto;
   }
 }
