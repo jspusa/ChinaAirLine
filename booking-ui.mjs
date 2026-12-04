@@ -503,18 +503,23 @@ function undecidedCabin(selection) {
   return "";
 }
 
+function pointEntered(value) {
+  return (
+    value.trim() !== "" &&
+    Number.isSafeInteger(Number(value)) &&
+    Number(value) >= 0
+  );
+}
+
 function provisionalAdvice(draft, offers, state, preferences) {
   const split = splitMonths(draft);
-  const complete = (value) =>
-    value !== "" && Number.isSafeInteger(Number(value)) && Number(value) >= 0;
   if (
     offers.some(
       (o) =>
-        !complete(o.points) ||
-        (o.price !== "" && !complete(o.price)) ||
+        !pointEntered(o.points) ||
         (split &&
-          (!complete(o.outbound) ||
-            !complete(o.inbound) ||
+          (!pointEntered(o.outbound) ||
+            !pointEntered(o.inbound) ||
             Number(o.outbound) + Number(o.inbound) !== Number(o.points))),
     )
   )
@@ -526,7 +531,8 @@ function provisionalAdvice(draft, offers, state, preferences) {
     required: draft.required,
     cabinMode: "auto",
     legSelection: selectionForDraft(draft),
-    options: offers.map(storedOption),
+    // Quotes may still be mid-edit. Only points affect the cabin recommendation.
+    options: offers.map((o) => ({ ...storedOption(o), price: null })),
   };
   const plans = state.plans.some((p) => p.id === draft.id)
     ? state.plans.map((saved) => (saved.id === draft.id ? plan : saved))
@@ -693,7 +699,7 @@ function planForm(
     hint,
     manualSplit;
   function range(values) {
-    if (!values.length || values.includes("")) return "待填";
+    if (!values.length || !values.every(pointEntered)) return "待填";
     const low = Math.min(...values),
       high = Math.max(...values);
     return low === high ? number(low) : number(low) + "～" + number(high);
@@ -814,7 +820,12 @@ function planForm(
   }
   refresh();
   form.addEventListener("input", (event) => {
-    if (event.target.type === "number") updateEstimate();
+    if (
+      event.target.matches(
+        ".offerPoints, .offerOutboundPoints, .offerReturnPoints",
+      )
+    )
+      updateEstimate();
   });
   manualFields.addEventListener("change", (event) => {
     if (event.target.matches(".offerSelect, .offerCustom")) refresh();

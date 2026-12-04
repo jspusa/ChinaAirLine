@@ -5,7 +5,7 @@ import {
   formatGoalPercent,
   renderForecastChart,
 } from "./forecast-chart.mjs?v=6";
-import { renderBooking } from "./booking-ui.mjs?v=9";
+import { renderBooking } from "./booking-ui.mjs?v=9.1";
 import {
   KEY,
   fresh,
