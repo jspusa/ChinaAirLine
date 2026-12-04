@@ -655,6 +655,7 @@ test("v7 computed fares refresh on load and import; pinned cross-month legs and 
     { price: 65000 },
     { outboundPoints: 141 },
     { points: 199 },
+    { label: "去程 J／回程 D" },
   ]) {
     const plan = {
       ...plans[0],
