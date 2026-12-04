@@ -417,9 +417,27 @@ function planForm(draft, redraw, onSubmit, onCancel) {
       }
       form.append(fields);
     }
-    const hint = node("p", "hint bp-estimate", "來回積分計入所選月份");
-    if (route) hint.append(" · " + route.sourceLabel);
-    form.append(hint, optionalQuotes(offers, draft, route));
+    const hint = node("p", "hint bp-estimate");
+    function updateEstimate() {
+      const scores = offers
+        .filter((o) => o.points !== "")
+        .map((o) => Number(o.points));
+      let text = "計入所選月份";
+      if (scores.length) {
+        const low = Math.min(...scores),
+          high = Math.max(...scores);
+        const range =
+          low === high ? number(low) : number(low) + "～" + number(high);
+        text = "來回 " + range + " 分，" + text;
+      }
+      hint.textContent = text + (route ? " · " + route.sourceLabel : "");
+    }
+    updateEstimate();
+    const quotes = optionalQuotes(offers, draft, route);
+    quotes.addEventListener("input", (e) => {
+      if (e.target.classList.contains("offerPoints")) updateEstimate();
+    });
+    form.append(hint, quotes);
   }
   if (draft.mode === "manual") form.append(manualEditor(draft, redraw));
   const footer = node("div", "bp-form-footer");
