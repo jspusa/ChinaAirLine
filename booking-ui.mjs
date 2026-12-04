@@ -7,7 +7,7 @@ import {
   mixedOptions,
   oneWayOptions,
   routes,
-} from "./fare-candidates.mjs?v=5";
+} from "./fare-candidates.mjs?v=6";
 
 const sessions = new WeakMap();
 const number = (value) => value.toLocaleString("zh-TW");
@@ -20,6 +20,22 @@ function monthChoices(start, existing) {
   );
   if (existing && !months.includes(existing)) months.push(existing);
   return months.sort();
+}
+
+const splitMonths = (plan) =>
+  !!plan.returnMonth && plan.returnMonth !== plan.month;
+const shortMonth = (month) => month.replace("-", "/");
+function splitSummary(plan, outboundPoints, returnPoints) {
+  return (
+    shortMonth(plan.month) +
+    " " +
+    outboundPoints +
+    " 分 · " +
+    shortMonth(plan.returnMonth) +
+    " " +
+    returnPoints +
+    " 分"
+  );
 }
 
 function node(tag, cls, text) {
@@ -71,6 +87,11 @@ function offerDraft(offer = {}) {
     id: offer.id ?? crypto.randomUUID(),
     label: offer.label ?? "",
     points: String(offer.points ?? ""),
+    outbound: String(offer.outboundPoints ?? ""),
+    inbound:
+      offer.outboundPoints == null
+        ? ""
+        : String(offer.points - offer.outboundPoints),
     price: String(offer.price ?? ""),
   };
 }
@@ -82,6 +103,7 @@ function draftFrom(plan, now) {
   const draft = {
     id: plan?.id ?? crypto.randomUUID(),
     month: plan?.month ?? now,
+    returnMonth: plan?.returnMonth ?? plan?.month ?? now,
     name: plan?.name ?? "",
     required: plan?.required ?? true,
     destination: plan?.destination ?? "",
@@ -95,7 +117,7 @@ function draftFrom(plan, now) {
   if (plan?.destination && cabinMode === "auto") {
     draft.legsByRoute.set(plan.destination, { ...legSelection });
     const selection = draft.mode === "same" ? null : legSelection;
-    draft.auto.set(scopeKey(plan.destination, selection), {
+    draft.auto.set(scopeKey(plan.destination, selection, splitMonths(plan)), {
       destination: plan.destination,
       selection,
       options,
@@ -111,8 +133,13 @@ function legSelection(draft) {
   return draft.legsByRoute.get(draft.destination);
 }
 
-function scopeKey(destination, selection) {
-  return JSON.stringify([destination, selection?.outbound, selection?.inbound]);
+function scopeKey(destination, selection, cross) {
+  return JSON.stringify([
+    destination,
+    selection?.outbound,
+    selection?.inbound,
+    cross,
+  ]);
 }
 
 function includesSelection(wider, narrower) {
@@ -134,7 +161,8 @@ function includesSelection(wider, narrower) {
 function autoDrafts(draft) {
   const destination = draft.destination;
   const selection = draft.mode === "same" ? null : { ...legSelection(draft) };
-  const key = scopeKey(destination, selection);
+  const cross = splitMonths(draft);
+  const key = scopeKey(destination, selection, cross);
   const related = [...draft.auto.values()].filter(
     (scope) => scope.destination === destination,
   );
@@ -146,14 +174,27 @@ function autoDrafts(draft) {
       ),
     );
     const catalog = selection
-      ? mixedOptions(destination, selection.outbound, selection.inbound)
-      : automaticOptions(destination);
+      ? mixedOptions(destination, selection.outbound, selection.inbound, cross)
+      : automaticOptions(destination, cross);
     scope = {
       destination,
       selection,
-      options: catalog.map(
-        (offer) => known.get(offer.label) ?? offerDraft(offer),
-      ),
+      options: catalog.map((fare) => {
+        const saved = known.get(fare.label);
+        if (!saved) return offerDraft(fare);
+        // An edited round-trip total doesn't identify how the correction is split.
+        if (
+          cross &&
+          saved.outbound === "" &&
+          saved.inbound === "" &&
+          Number(saved.points) === fare.points &&
+          saved.points !== ""
+        ) {
+          saved.outbound = String(fare.outboundPoints);
+          saved.inbound = String(fare.points - fare.outboundPoints);
+        }
+        return saved;
+      }),
     };
     draft.auto.set(key, scope);
   }
@@ -195,47 +236,115 @@ function advice(rec, plans) {
   return prefix + " " + number(rec.cost) + " 元 · " + outcome;
 }
 
-function optionalQuotes(options, draft, route) {
-  const details = node("details", "bp-quotes");
-  details.open = !!draft.showQuotes;
-  const summary = node("summary", "", "補票價或校正積分");
-  details.append(summary);
-  details.ontoggle = () => {
-    draft.showQuotes = details.open;
+function pointInputs(offer, cross, changed) {
+  const make = (key, cls, caption, update) => {
+    const control = input(null, "number", offer[key], update);
+    control.required = true;
+    control.className = cls;
+    control.setAttribute(
+      "aria-label",
+      chineseFareLabel(offer.label) + " " + caption,
+    );
+    return [caption, control];
   };
-  const table = node("table", "bp-table bp-quote-table");
-  table.setAttribute("aria-label", "來回票價與積分");
-  addHeader(table, ["艙等", "來回積分", "票價（元）"]);
-  const tbody = table.createTBody();
-  for (const option of options) {
-    const row = tbody.insertRow();
-    const label = chineseFareLabel(option.label);
-    row.insertCell().textContent = label;
-    const points = input(null, "number", option.points, (v) => {
-      option.points = v;
-      draft.retained.add(option.id);
-    });
-    points.className = "offerPoints";
-    points.required = true;
-    points.setAttribute("aria-label", label + " 來回積分");
-    const price = input(null, "number", option.price, (v) => {
-      option.price = v;
-      draft.retained.add(option.id);
-    });
-    price.className = "offerPrice";
-    price.placeholder = "選填";
-    price.setAttribute("aria-label", label + " 來回含稅票價");
-    row.insertCell().append(points);
-    row.insertCell().append(price);
+  if (!cross)
+    return [
+      make("points", "offerPoints", "來回積分", (value) => {
+        if (value !== offer.points) offer.outbound = offer.inbound = "";
+        offer.points = value;
+        changed();
+      }),
+    ];
+  return [
+    ["outbound", "offerOutboundPoints", "去程積分"],
+    ["inbound", "offerReturnPoints", "回程積分"],
+  ].map(([key, cls, caption]) =>
+    make(key, cls, caption, (value) => {
+      offer[key] = value;
+      if (offer.outbound !== "" && offer.inbound !== "")
+        offer.points = String(Number(offer.outbound) + Number(offer.inbound));
+      changed();
+    }),
+  );
+}
+
+// Collapsed comparisons can contain dozens of fares and hundreds of inputs.
+function fillOnOpen(details, fill) {
+  function opened() {
+    if (!details.open) return;
+    details.removeEventListener("toggle", opened);
+    fill();
   }
-  details.append(table);
-  if (route?.sourceUrl) {
-    const source = node("a", "bp-source", route.sourceLabel);
-    source.href = route.sourceUrl;
-    source.target = "_blank";
-    source.rel = "noopener";
-    details.append(source);
-  }
+  details.addEventListener("toggle", opened);
+  opened();
+}
+
+function optionalQuotes(options, draft, route) {
+  const cross = splitMonths(draft);
+  const details = node("details", "bp-quotes");
+  const validAmount = (v) =>
+    v !== "" && Number.isSafeInteger(Number(v)) && Number(v) >= 0;
+  const needsInput = options.some((o) => {
+    const points = cross ? [o.outbound, o.inbound] : [o.points];
+    return (
+      !points.every(validAmount) || (o.price !== "" && !validAmount(o.price))
+    );
+  });
+  details.open = !!draft.showQuotes || needsInput;
+  details.append(node("summary", "", "補票價或校正積分"));
+  details.ontoggle = () => {
+    if (details.isConnected) draft.showQuotes = details.open;
+  };
+  fillOnOpen(details, () => {
+    const table = node(
+      "table",
+      "bp-table bp-quote-table" + (cross ? " bp-split-quotes" : ""),
+    );
+    table.setAttribute("aria-label", "來回票價與積分");
+    addHeader(table, [
+      "艙等",
+      ...(cross ? ["去程積分", "回程積分"] : ["來回積分"]),
+      "票價（元）",
+    ]);
+    const tbody = table.createTBody();
+    for (const option of options) {
+      const row = tbody.insertRow();
+      const label = chineseFareLabel(option.label);
+      const title = row.insertCell();
+      title.textContent = label;
+      if (
+        cross &&
+        option.points !== "" &&
+        (option.outbound === "" || option.inbound === "")
+      )
+        title.append(
+          node(
+            "small",
+            "bp-score-split",
+            "原合計 " + number(Number(option.points)) + " 分，請分填兩段。",
+          ),
+        );
+      const changed = () => draft.retained.add(option.id);
+      for (const [, control] of pointInputs(option, cross, changed))
+        row.insertCell().append(control);
+      const price = input(null, "number", option.price, (v) => {
+        option.price = v;
+        changed();
+      });
+      price.className = "offerPrice";
+      price.placeholder = "選填";
+      price.setAttribute("aria-label", label + " 來回含稅票價");
+      row.insertCell().append(price);
+    }
+    details.append(table);
+    if (route?.sourceUrl) {
+      const source = node("a", "bp-source", route.sourceLabel);
+      source.href = route.sourceUrl;
+      source.target = "_blank";
+      source.rel = "noopener";
+      details.append(source);
+    }
+  });
   return details;
 }
 
@@ -287,18 +396,27 @@ function manualEditor(draft, redraw) {
     );
     fareSelect.className = "offerSelect";
     fields.append(field("艙等", fareSelect), customField);
-    const points = input(null, "number", offer.points, (v) => {
-      offer.points = v;
-    });
-    points.className = "offerPoints";
-    points.required = true;
-    points.placeholder = "來回合計";
+    const cross = splitMonths(draft);
+    for (const [caption, control] of pointInputs(offer, cross, () => {}))
+      fields.append(field(caption, control));
     const price = input(null, "number", offer.price, (v) => {
       offer.price = v;
     });
     price.className = "offerPrice";
     price.placeholder = "選填含稅總價";
-    fields.append(field("來回積分", points), field("票價（元）", price));
+    fields.append(field("票價（元）", price));
+    if (
+      cross &&
+      (offer.outbound === "" || offer.inbound === "") &&
+      offer.points !== ""
+    )
+      group.append(
+        node(
+          "p",
+          "hint bp-score-split",
+          "原合計 " + number(Number(offer.points)) + " 分，請分填兩段。",
+        ),
+      );
     group.append(fields);
     if (draft.manual.length > 1)
       group.append(
@@ -335,7 +453,10 @@ function planForm(draft, redraw, onSubmit, onCancel) {
     })),
     draft.month,
     (v) => {
+      if (draft.returnMonth === draft.month || draft.returnMonth < v)
+        draft.returnMonth = v;
       draft.month = v;
+      redraw("planMonth");
     },
   );
   const mode = select(
@@ -351,7 +472,19 @@ function planForm(draft, redraw, onSubmit, onCancel) {
       redraw("planCabinMode");
     },
   );
-  fields.append(field("月份", month));
+  const returnMonth = select(
+    "planReturnMonth",
+    monthChoices(draft.month, draft.returnMonth).map((m) => ({
+      id: m,
+      label: monthText(m),
+    })),
+    draft.returnMonth,
+    (value) => {
+      draft.returnMonth = value;
+      redraw("planReturnMonth");
+    },
+  );
+  fields.append(field("去程月份", month), field("回程月份", returnMonth));
   let offers;
   if (draft.mode !== "manual") {
     const dest = select(
@@ -417,29 +550,43 @@ function planForm(draft, redraw, onSubmit, onCancel) {
       }
       form.append(fields);
     }
-    const hint = node("p", "hint bp-estimate");
-    function updateEstimate() {
-      const scores = offers
-        .filter((o) => o.points !== "")
-        .map((o) => Number(o.points));
-      let text = "計入所選月份";
-      if (scores.length) {
-        const low = Math.min(...scores),
-          high = Math.max(...scores);
-        const range =
-          low === high ? number(low) : number(low) + "～" + number(high);
-        text = "來回 " + range + " 分，" + text;
-      }
-      hint.textContent = text + (route ? " · " + route.sourceLabel : "");
-    }
-    updateEstimate();
-    const quotes = optionalQuotes(offers, draft, route);
-    quotes.addEventListener("input", (e) => {
-      if (e.target.classList.contains("offerPoints")) updateEstimate();
-    });
-    form.append(hint, quotes);
+    form.append(optionalQuotes(offers, draft, route));
   }
   if (draft.mode === "manual") form.append(manualEditor(draft, redraw));
+  if (offers.length) {
+    const hint = node("p", "hint bp-estimate");
+    hint.setAttribute("aria-live", "polite");
+    function range(values) {
+      if (!values.length || values.includes("")) return "待填";
+      const low = Math.min(...values),
+        high = Math.max(...values);
+      return low === high ? number(low) : number(low) + "～" + number(high);
+    }
+    function updateEstimate() {
+      const total = range(offers.map((o) => o.points));
+      const cross = splitMonths(draft);
+      const estimate = cross
+        ? splitSummary(
+            draft,
+            range(offers.map((o) => o.outbound)),
+            range(offers.map((o) => o.inbound)),
+          )
+        : shortMonth(draft.month) + " 入帳";
+      const route =
+        draft.mode === "manual"
+          ? null
+          : routes.find((r) => r.id === draft.destination);
+      hint.textContent =
+        "來回 " +
+        total +
+        " 分 · " +
+        estimate +
+        (route ? " · " + route.sourceLabel : "");
+    }
+    updateEstimate();
+    form.addEventListener("input", updateEstimate);
+    form.insertBefore(hint, form.querySelector(".bp-quotes"));
+  }
   const footer = node("div", "bp-form-footer");
   const actions = node("div", "bp-actions");
   const save = node("button", "primary", "儲存規劃");
@@ -492,7 +639,20 @@ function optionTable(plan, options, pickedId, book) {
       title.append(star);
     }
     title.append(document.createTextNode(o.label));
-    tr.insertCell().textContent = number(o.points);
+    const pointCell = tr.insertCell();
+    pointCell.textContent = number(o.points);
+    if (splitMonths(plan))
+      pointCell.append(
+        node(
+          "small",
+          "bp-score-split",
+          splitSummary(
+            plan,
+            number(o.outboundPoints),
+            number(o.points - o.outboundPoints),
+          ),
+        ),
+      );
     if (priced) {
       const cell = tr.insertCell();
       cell.textContent = o.price == null ? "待查" : number(o.price);
@@ -527,7 +687,9 @@ function planCard(plan, recommendation, alternate, edit, remove, book) {
       ? routes.find((r) => r.id === plan.destination)
       : null;
   const status = [
-    monthText(plan.month),
+    splitMonths(plan)
+      ? shortMonth(plan.month) + " → " + shortMonth(plan.returnMonth)
+      : monthText(plan.month),
     plan.cabinMode === "auto"
       ? plan.legSelection?.outbound || plan.legSelection?.inbound
         ? "去回程分開選"
@@ -547,7 +709,7 @@ function planCard(plan, recommendation, alternate, edit, remove, book) {
   );
   header.append(desc, actions);
   section.append(header);
-  const options = groupOptions(plan.options);
+  const options = groupOptions(plan.options, splitMonths(plan));
   const pick = recommendation?.picks?.find((p) => p.planId === plan.id);
   const suggested = options.find((o) => o.ids.includes(pick?.optionId));
   const main = suggested ?? (options.length === 1 ? options[0] : null);
@@ -562,7 +724,9 @@ function planCard(plan, recommendation, alternate, edit, remove, book) {
         (main ? "其他票種" : "查看票種") + "（" + others.length + "）",
       ),
     );
-    details.append(optionTable(plan, others, pick?.optionId, book));
+    fillOnOpen(details, () =>
+      details.append(optionTable(plan, others, pick?.optionId, book)),
+    );
     section.append(details);
   }
   return section;
@@ -627,6 +791,7 @@ function drawSession(root, session) {
           const plan = {
             id: draft.id,
             month: draft.month,
+            ...(splitMonths(draft) ? { returnMonth: draft.returnMonth } : {}),
             cabinMode: auto ? "auto" : "manual",
             name:
               (auto
@@ -637,6 +802,9 @@ function drawSession(root, session) {
               id: o.id,
               label: o.label.trim(),
               points: Number(o.points),
+              ...(o.outbound !== "" && o.inbound !== ""
+                ? { outboundPoints: Number(o.outbound) }
+                : {}),
               price: o.price === "" ? null : Number(o.price),
             })),
           };
@@ -700,7 +868,17 @@ function drawSession(root, session) {
         (o) => {
           if (
             !confirm(
-              "將「" + plan.name + "」轉為已訂 " + number(o.points) + " 分？",
+              "將「" +
+                plan.name +
+                "」轉為已訂？" +
+                (splitMonths(plan)
+                  ? "\n" +
+                    splitSummary(
+                      plan,
+                      number(o.outboundPoints),
+                      number(o.points - o.outboundPoints),
+                    )
+                  : " " + number(o.points) + " 分"),
             )
           )
             return;

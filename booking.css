@@ -28,7 +28,7 @@
 .bp-fields,
 .bp-offer-fields {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem;
   align-items: end;
 }
@@ -56,7 +56,12 @@
   accent-color: var(--blue);
 }
 .bp-estimate {
-  margin-top: 0.55rem;
+  margin-top: 0.65rem;
+  border-left: 2px solid #8baaa0;
+  padding: 0.18rem 0 0.18rem 0.55rem;
+  color: #315b53;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
 }
 .bp-quotes,
 .bp-alternatives {
@@ -66,11 +71,28 @@
 .bp-quotes {
   margin-top: 0.25rem;
 }
+.bp-quotes[open],
+.bp-alternatives[open] {
+  max-height: max(15rem, 52vh);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #acc1bb transparent;
+}
+.bp-quotes[open] > summary,
+.bp-alternatives[open] > summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  width: 100%;
+  background: var(--surface);
+}
 .bp-alternatives {
   margin: 0.25rem 0 0.2rem;
 }
 .bp-form-footer {
-  margin-top: 0.85rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+  margin-top: 0.8rem;
 }
 .bp-offer {
   min-width: 0;
@@ -107,6 +129,7 @@
   padding: 0.45rem 0.5rem;
   background: var(--month-bg, #fff);
   border-left: 3px solid var(--month-color, #9cabb0);
+  border-radius: 0 6px 6px 0;
 }
 .bp-desc {
   min-width: 0;
@@ -158,7 +181,7 @@
   width: 6.8rem;
 }
 .bp-quote-table input {
-  height: 34px;
+  height: 37px;
   padding-inline: 0.45rem;
   font-size: 0.87rem;
   text-align: right;
@@ -173,7 +196,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.45rem;
   }
-  .bp-fields > :last-child,
   .bp-offer-fields .bp-field:has(select),
   .bp-offer-fields .bp-field:has(.offerCustom) {
     grid-column: 1/-1;
@@ -186,16 +208,31 @@
     padding: 0.38rem 0.14rem;
   }
   .bp-quote-table th:not(:first-child) {
-    width: 4.45rem;
+    width: 4.3rem;
+  }
+  .bp-split-quotes th:not(:first-child) {
+    width: 3.9rem;
+  }
+  .bp-split-quotes th {
+    font-size: 0.7rem;
+    white-space: normal;
+  }
+  .bp-quote-table input {
+    font-size: 1rem;
   }
   .bp-plan-head {
     gap: 0.4rem;
   }
 }
+.bp-score-split {
+  text-wrap: balance;
+}
+.bp-score-split,
 .bp-price-source {
   display: block;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.74rem;
+  line-height: 1.43;
 }
 .bp-source {
   display: inline-block;
@@ -205,5 +242,24 @@
   .bp-leg-fields {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.45rem;
+  }
+}
+
+.bp-comparison tr.recommendedOption .bp-star {
+  color: var(--earned);
+}
+.bp-comparison .recommendedOption td:first-child {
+  font-weight: 620;
+}
+.bp-required {
+  min-height: 33px;
+}
+.bp-form-footer .primary,
+#bookingAdd {
+  min-height: 39px;
+}
+@media (max-width: 370px) {
+  .bp-quote-table.bp-split-quotes th:not(:first-child) {
+    width: 3.35rem;
   }
 }

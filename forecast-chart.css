@@ -1,7 +1,6 @@
 .forecast-chart {
   margin: 16px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+  padding: 15px 18px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -20,7 +19,7 @@
 .forecast-chart h3 {
   margin: 0;
   color: var(--ink);
-  font-size: 0.95rem;
+  font-size: 1.06rem;
   font-weight: 650;
 }
 .chart-month-nav {
@@ -28,8 +27,8 @@
   font-size: 0.82rem;
 }
 .chart-month-nav button {
-  width: 32px;
-  height: 32px;
+  width: 37px;
+  height: 37px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -53,12 +52,12 @@
 }
 .forecast-chart [data-chart-value] strong {
   color: var(--ink);
-  font-size: 1.05rem;
+  font-size: 1.17rem;
 }
 .forecast-chart svg {
   display: block;
   width: 100%;
-  height: 162px;
+  height: 175px;
   margin-top: 3px;
   cursor: pointer;
   touch-action: pan-y;
@@ -91,11 +90,17 @@
 }
 .forecast-chart .chart-selection {
   stroke: var(--ink);
-  stroke-width: 2;
+  stroke-width: 2.6;
   stroke-linecap: round;
 }
+.forecast-chart .chart-cursor-frame {
+  pointer-events: none;
+  fill: none;
+  stroke: #485e61;
+  stroke-width: 1.4;
+}
 .forecast-chart .chart-track {
-  fill: #edf0f0;
+  fill: #eaf0ed;
 }
 .forecast-chart .chart-earned {
   fill: var(--earned, #21635b);
@@ -144,5 +149,49 @@
   }
   .chart-legend {
     column-gap: 12px;
+  }
+}
+
+@media (min-width: 980px) {
+  .forecast-chart {
+    margin-top: 0;
+  }
+}
+@media (max-width: 620px) {
+  .forecast-chart {
+    padding: 12px;
+    margin-top: 12px;
+  }
+  .chart-month-nav button {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (hover: hover) {
+  .chart-month-nav button:not(:disabled):hover {
+    background: #edf4f1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .forecast-chart .chart-cursor {
+    transition: transform 240ms var(--ease-out);
+  }
+}
+
+@keyframes update-stack {
+  from {
+    opacity: 0.45;
+    transform: scaleY(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .forecast-chart .chart-updated {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: update-stack 290ms var(--ease-out);
   }
 }

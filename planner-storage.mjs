@@ -1,4 +1,5 @@
-// v3 keeps one total per month and category. Legacy data stays in its original key.
+// Keep the existing storage key so open tabs see newer writes. The version in
+// each document prevents older clients from discarding per-leg allocations.
 import {
   freshState as freshV2,
   parseImport as readLegacy,
@@ -6,7 +7,7 @@ import {
   V2_KEY,
 } from "./month-storage.mjs";
 
-import { fareFamilies } from "./fare-candidates.mjs?v=5";
+import { fareFamilies } from "./fare-candidates.mjs?v=6";
 
 export const KEY = "ci-flight-journal.v3";
 const tiers = new Set(["dynasty", "gold", "emerald", "paragon"]);
@@ -87,7 +88,7 @@ function readLegSelection(plan) {
 function validate(data) {
   if (
     !data ||
-    data.version !== 3 ||
+    ![3, 4].includes(data.version) ||
     !tiers.has(data.tier) ||
     !modes.has(data.mode) ||
     !Array.isArray(data.records) ||
@@ -135,6 +136,12 @@ function validate(data) {
       fail("規劃的艙等設定有誤。");
     if (plan.destination !== undefined || plan.cabinMode === "auto")
       name(plan.destination, "目的地");
+    const returnMonth = plan.returnMonth ?? plan.month;
+    if (
+      (plan.returnMonth !== undefined && !isMonth(plan.returnMonth)) ||
+      returnMonth < plan.month
+    )
+      fail("回程月份不可早於去程月份，請重新選擇。");
     const legSelection = readLegSelection(plan);
     const id = uniqueId(plan.id, ids);
     let maxPoints = 0,
@@ -142,12 +149,18 @@ function validate(data) {
     const options = plan.options.map((option) => {
       if (!option) fail("票種資料缺漏。");
       const points = amount(option.points, "票種積分");
+      const outboundPoints = option.outboundPoints;
+      if (returnMonth !== plan.month || outboundPoints !== undefined) {
+        amount(outboundPoints, "去程積分");
+        if (outboundPoints > points) fail("去程積分不可超過來回合計。");
+      }
       const price = option.price === null ? null : amount(option.price, "票價");
       maxPoints = Math.max(maxPoints, points);
       maxCost = Math.max(maxCost, price ?? 0);
       return {
         id: uniqueId(option.id, ids),
         label: name(option.label, "票種名稱"),
+        ...(outboundPoints === undefined ? {} : { outboundPoints }),
         points,
         price,
       };
@@ -157,6 +170,7 @@ function validate(data) {
     return {
       id,
       month: plan.month,
+      ...(returnMonth === plan.month ? {} : { returnMonth }),
       name: name(plan.name, "行程名稱"),
       ...(plan.cabinMode === undefined ? {} : { cabinMode: plan.cabinMode }),
       ...(legSelection === undefined ? {} : { legSelection }),
@@ -170,7 +184,7 @@ function validate(data) {
   if (!Number.isSafeInteger(total) || !Number.isSafeInteger(cost))
     fail("合計超過可計算範圍。");
   return {
-    version: 3,
+    version: 4,
     tier: data.tier,
     mode: data.mode,
     memberStart,
@@ -182,7 +196,7 @@ function validate(data) {
 }
 export function fresh() {
   const defaults = freshV2();
-  return validate({ ...defaults, version: 3, plans: [] });
+  return validate({ ...defaults, version: 4, plans: [] });
 }
 function migrate(data) {
   const legacy = readLegacy(data);
@@ -204,7 +218,7 @@ function migrate(data) {
   if (data.baseline) {
     for (const trip of data.trips) {
       if (trip.status !== "planned" && trip.status !== "option") continue;
-      const byLegMonth = new Map();
+      const unposted = [];
       for (const leg of ["out", "in"]) {
         if (trip[leg + "Posted"]) continue;
         const date = trip[leg + "Date"],
@@ -213,12 +227,22 @@ function migrate(data) {
           if (points) missingPlanMonth++;
           continue;
         }
-        const month = date.slice(0, 7);
-        const legs = byLegMonth.get(month) ?? [];
-        legs.push({ code: trip[leg + "Code"], points, leg });
-        byLegMonth.set(month, legs);
+        unposted.push({
+          code: trip[leg + "Code"],
+          month: date.slice(0, 7),
+          points,
+          leg,
+        });
       }
-      for (const [month, legs] of byLegMonth) {
+      if (!unposted.length) continue;
+      // Preserve independently dated entries if an old backup lists the return first.
+      const groups =
+        unposted.length === 2 && unposted[0].month > unposted[1].month
+          ? unposted.map((leg) => [leg])
+          : [unposted];
+      for (const legs of groups) {
+        const month = legs[0].month;
+        const split = legs.length === 2 && month !== legs[1].month;
         const id = "plan/" + trip.id + "/" + month;
         const label = legs
           .map(
@@ -230,6 +254,7 @@ function migrate(data) {
         plans.push({
           id,
           month,
+          ...(split ? { returnMonth: legs[1].month } : {}),
           name: trip.city,
           required: trip.status === "planned",
           options: [
@@ -237,6 +262,7 @@ function migrate(data) {
               id: "fare/" + trip.id + "/" + month,
               label,
               points: legs.reduce((sum, l) => sum + l.points, 0),
+              ...(split ? { outboundPoints: legs[0].points } : {}),
               price: null,
             },
           ],
@@ -265,7 +291,7 @@ function migrate(data) {
   }
   return validate({
     ...legacy,
-    version: 3,
+    version: 4,
     records: [...byMonth.values()],
     plans,
     migrationNotice: notice,
@@ -273,7 +299,7 @@ function migrate(data) {
 }
 export function decodeImport(raw) {
   const data = json(raw);
-  return data?.version === 3 ? validate(data) : migrate(data);
+  return [3, 4].includes(data?.version) ? validate(data) : migrate(data);
 }
 function read(storage, key) {
   try {

@@ -217,3 +217,73 @@ test("recovery preserves exact source bytes, earlier recovery versions and untou
   assert.deepEqual(recover(brokenV2, fresh()), fresh());
   assert.equal(brokenV2.getItem(V2_KEY), badV2);
 });
+
+test("a January departure and February return survive saving, reload and backup with their actual split", () => {
+  const state = fresh();
+  const local = store();
+  state.plans = [
+    {
+      ...onePlan(),
+      month: "2027-01",
+      returnMonth: "2027-02",
+      options: [
+        {
+          id: "quote",
+          label: "去程 A、回程 U",
+          points: 190,
+          outboundPoints: 90,
+          price: 42000,
+        },
+      ],
+    },
+  ];
+  save(local, state);
+  assert.deepEqual(load(local).plans, state.plans);
+  assert.deepEqual(decodeImport(local.getItem(KEY)).plans, state.plans);
+  for (const mutate of [
+    (p) => {
+      delete p.options[0].outboundPoints;
+    },
+    (p) => {
+      p.options[0].outboundPoints = 191;
+    },
+    (p) => {
+      p.options[0].outboundPoints = -1;
+    },
+    (p) => {
+      p.returnMonth = "2026-12";
+    },
+    (p) => {
+      p.returnMonth = "2027-13";
+    },
+  ]) {
+    const edited = structuredClone(state);
+    mutate(edited.plans[0]);
+    assert.throws(() => save(local, edited));
+    assert.deepEqual(load(local).plans, state.plans);
+  }
+});
+
+test("importing an older dated round trip keeps the fare as one choice with two credit months", () => {
+  const data = legacy();
+  data.trips = [
+    trip("two-month", "option", {
+      outDate: "2027-01-31",
+      inDate: "2027-02-04",
+      outPoints: 90,
+      inPoints: 100,
+      outCode: "A",
+      inCode: "U",
+    }),
+  ];
+  const { plans } = decodeImport(JSON.stringify(data));
+  assert.equal(plans.length, 1);
+  assert.deepEqual(
+    [plans[0].month, plans[0].returnMonth, plans[0].required],
+    ["2027-01", "2027-02", false],
+  );
+  assert.deepEqual(
+    [plans[0].options[0].points, plans[0].options[0].outboundPoints],
+    [190, 90],
+  );
+});

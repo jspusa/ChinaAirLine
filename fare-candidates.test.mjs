@@ -131,6 +131,61 @@ test("mixed cabins cover all unique achievable scores with a concise, feasible t
   );
 });
 
+test("cross-month mixed candidates preserve every achievable allocation, including the reverse order", () => {
+  for (const { id } of routes) {
+    const points = new Set(oneWayOptions(id).map((fare) => fare.points));
+    const expected = [...points].flatMap((outbound) =>
+      [...points].map((back) => outbound + ":" + back),
+    );
+    const candidates = mixedOptions(id, "", "", true);
+    assert.deepEqual(
+      candidates
+        .map(
+          (offer) =>
+            offer.outboundPoints + ":" + (offer.points - offer.outboundPoints),
+        )
+        .sort(),
+      expected.sort(),
+    );
+    assert.ok(
+      automaticOptions(id, true).every(
+        (o) => o.outboundPoints * 2 === o.points,
+      ),
+    );
+  }
+  const quoted = [
+    {
+      id: "a",
+      label: "去程 A／回程 U",
+      points: 190,
+      outboundPoints: 90,
+      price: 6000,
+    },
+    {
+      id: "b",
+      label: "去程 U／回程 A",
+      points: 190,
+      outboundPoints: 100,
+      price: 7000,
+    },
+    {
+      id: "c",
+      label: "另一張同組合",
+      points: 190,
+      outboundPoints: 90,
+      price: 5000,
+    },
+  ];
+  assert.deepEqual(
+    groupOptions(quoted, true).map((g) => [g.outboundPoints, g.id, g.price]),
+    [
+      [90, "c", 5000],
+      [100, "b", 7000],
+    ],
+  );
+  assert.equal(groupOptions(quoted).length, 1);
+});
+
 test("distinct old codes and classes collapse by score, keeping the lowest actual offer and original IDs", () => {
   const fare = (id, code, points, price) => ({
     id,

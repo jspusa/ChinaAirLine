@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { forecast, recommend } from "./total-plan.mjs";
+import { forecast, recommend, recommendPlanning } from "./total-plan.mjs";
+import { monthlyCredits } from "./trip-credit.mjs";
 
 const now = "2026-12";
 const state = (records = [], plans = [], extra = {}) => ({
@@ -294,4 +295,187 @@ test("oversized comparison returns a complexity notice instead of an unproven ch
   assert.equal(r.reason, "too-complex");
   assert.equal(r.cost, null);
   assert.deepEqual(r.picks, []);
+});
+
+test("a two-month plan credits only the outbound before the return and expires each leg separately", () => {
+  const option = { ...quote("flex", 190, 64000), outboundPoints: 90 };
+  const plan = { ...trip("trip", now, true, option), returnMonth: "2027-01" };
+  const s = state([record("2026-01", 170)], [plan]);
+  const picks = [{ planId: "trip", optionId: "flex" }];
+  const f = forecast(s, now, picks);
+  assert.deepEqual(
+    f.trajectory.slice(0, 2).map((r) => [r.planned, r.total]),
+    [
+      [90, 260],
+      [190, 190],
+    ],
+  );
+  assert.equal(f.trajectory.at(-1).planned, 100);
+  const result = recommend(s, now);
+  assert.deepEqual(
+    [result.reached, result.peak, result.peakMonth],
+    [false, 260, now],
+  );
+});
+test("orientation affects attaining a goal before old points expire at the return", () => {
+  const lowOut = { ...quote("early90", 190, 15000), outboundPoints: 90 };
+  const highOut = { ...quote("early100", 190, 19000), outboundPoints: 100 };
+  const plan = {
+    ...trip("yvr", "2027-01", true, lowOut, highOut),
+    returnMonth: "2027-02",
+  };
+  const s = state([record("2026-02", 265)], [plan]);
+  for (const priceBasis of [true, false]) {
+    if (!priceBasis)
+      plan.options = plan.options.map((o) => ({ ...o, price: null }));
+    const r = recommendPlanning(s, now);
+    assert.deepEqual(
+      [r.picks[0]?.optionId, r.earliest, r.peak],
+      ["early100", "2027-01", 365],
+    );
+    assert.equal(r.cost, priceBasis ? 19000 : null);
+  }
+});
+test("a return can qualify in the second month, including when its unposted outbound is already past", () => {
+  const plan = {
+    ...trip("return", "2026-11", true, {
+      ...quote("fare", 190, 1234),
+      outboundPoints: 90,
+    }),
+    returnMonth: "2027-01",
+  };
+  const s = state([record(now, 265)], [plan]);
+  const r = recommendPlanning(s, now);
+  assert.deepEqual(
+    [r.reached, r.earliest, r.peak, r.cost],
+    [true, "2027-01", 365, 1234],
+  );
+  const f = forecast(s, now, r.picks);
+  assert.deepEqual(
+    f.trajectory.slice(0, 2).map((row) => row.planned),
+    [0, 100],
+  );
+  plan.month = now;
+  s.records = [record(now, 200)];
+  assert.equal(recommendPlanning(s, now).earliest, "2027-01");
+  // The second leg after the member's term cannot make an earlier upgrade.
+  s.memberEnd = "2026-12-31";
+  assert.deepEqual(
+    [recommendPlanning(s, now).peak, recommendPlanning(s, now).reached],
+    [290, false],
+  );
+});
+
+test("same-month legacy totals stay intact and cross-month trips require an explicit split", () => {
+  const opt = quote("historical", 155, 1000);
+  assert.deepEqual(monthlyCredits({ month: now }, opt), [
+    { month: now, points: 155 },
+  ]);
+  const plan = { month: now, returnMonth: "2027-01" };
+  for (const invalid of [undefined, -1, 156, 0.5])
+    assert.throws(
+      () => monthlyCredits(plan, { ...opt, outboundPoints: invalid }),
+      /積分/,
+    );
+  assert.deepEqual(monthlyCredits(plan, { ...opt, outboundPoints: 0 }), [
+    { month: now, points: 0 },
+    { month: "2027-01", points: 155 },
+  ]);
+  assert.throws(
+    () => monthlyCredits({ month: "2027-02", returnMonth: "2027-01" }, opt),
+    /月份/,
+  );
+});
+test("split-fare optimizer agrees with exhaustive monthly ledgers across both price and point objectives", () => {
+  let seed = 9243632;
+  const random = (max) => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return Math.floor((seed / 4294967296) * max);
+  };
+  const month = (offset) =>
+    new Date(Date.UTC(2026, 11 + offset, 1)).toISOString().slice(0, 7);
+  for (let trial = 0; trial < 64; trial++) {
+    const unpriced = trial % 2 === 0;
+    const earned = [
+      { offset: -10, points: random(210) },
+      { offset: -2, points: random(180) },
+    ];
+    const booked = [{ offset: 3, points: random(60) }];
+    const r = [
+      ...earned.map((x) => record(month(x.offset), x.points)),
+      ...booked.map((x) => record(month(x.offset), x.points, "booked")),
+    ];
+    const trips = Array.from({ length: 4 }, (_, i) => {
+      const first = random(12) - 1;
+      const last = first + 1 + random(4);
+      const options = Array.from({ length: 2 }, (_, j) => {
+        const outboundPoints = 10 + random(9) * 10;
+        return {
+          ...quote(
+            i + "-" + j,
+            outboundPoints + 10 + random(8) * 10,
+            unpriced ? null : random(8) * 300,
+          ),
+          outboundPoints,
+        };
+      });
+      return {
+        ...trip("trip" + i, month(first), random(2) === 1, ...options),
+        returnMonth: month(last),
+        first,
+        last,
+      };
+    });
+    let expected = null;
+    function visit(i, credits, cost) {
+      if (i < trips.length) {
+        const plan = trips[i];
+        if (!plan.required) visit(i + 1, credits, cost);
+        for (const o of plan.options) {
+          const legs = [
+            { offset: plan.first, points: o.outboundPoints },
+            { offset: plan.last, points: o.points - o.outboundPoints },
+          ];
+          visit(
+            i + 1,
+            [...credits, ...legs.filter((x) => x.offset >= 0)],
+            cost + (unpriced ? o.points : o.price),
+          );
+        }
+        return;
+      }
+      const rows = [...earned, ...booked, ...credits];
+      const totals = Array.from({ length: 13 }, (_, end) =>
+        rows.reduce(
+          (sum, row) =>
+            sum +
+            (end - 11 <= row.offset && row.offset <= end ? row.points : 0),
+          0,
+        ),
+      );
+      const earliest = totals.findIndex((total) => total >= 360);
+      const peak = Math.max(...totals);
+      const rank = earliest < 0 ? [1, -peak, cost] : [0, cost, earliest];
+      const difference = expected
+        ? rank.findIndex((n, j) => n !== expected.rank[j])
+        : -1;
+      if (
+        !expected ||
+        (difference >= 0 && rank[difference] < expected.rank[difference])
+      )
+        expected = { rank, cost, earliest, peak };
+    }
+    visit(0, [], 0);
+    const actual = recommendPlanning(state(r, trips), now);
+    const byId = new Map(trips.flatMap((p) => p.options.map((o) => [o.id, o])));
+    const actualCost = unpriced
+      ? actual.picks.reduce((sum, p) => sum + byId.get(p.optionId).points, 0)
+      : actual.cost;
+    assert.equal(actualCost, expected.cost);
+    assert.equal(
+      actual.earliest,
+      expected.earliest < 0 ? null : month(expected.earliest),
+    );
+    if (!actual.reached) assert.equal(actual.peak, expected.peak);
+  }
 });

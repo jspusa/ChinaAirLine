@@ -90,18 +90,22 @@ function compactLabels(labels) {
 
 // Keep each original offer intact. A displayed group points to the cheapest
 // actual quote for its score; absent prices cannot undercut a genuine quote.
-export function groupOptions(options) {
+export function groupOptions(options, splitMonths = false) {
   const groups = new Map();
   for (const offer of options) {
     if (isGroupFare(offer.label)) continue;
     const label = chineseFareLabel(offer.label);
-    const group = groups.get(offer.points);
+    const key = splitMonths
+      ? offer.points + ":" + offer.outboundPoints
+      : offer.points;
+    const group = groups.get(key);
     if (!group) {
-      groups.set(offer.points, {
+      groups.set(key, {
         id: offer.id,
         labels: [label],
         ids: [offer.id],
         points: offer.points,
+        ...(splitMonths ? { outboundPoints: offer.outboundPoints } : {}),
         price: offer.price,
       });
       continue;
@@ -119,7 +123,10 @@ export function groupOptions(options) {
   return Array.from(groups.values(), (group) => ({
     ...group,
     label: compactLabels(group.labels),
-  })).sort((a, b) => a.points - b.points);
+  })).sort(
+    (a, b) =>
+      a.points - b.points || (a.outboundPoints ?? 0) - (b.outboundPoints ?? 0),
+  );
 }
 
 // Estimated one-way points for each fareFamilies column, in order. The June
@@ -172,18 +179,22 @@ export function oneWayOptions(routeId) {
   );
 }
 
-export function automaticOptions(routeId) {
+export function automaticOptions(routeId, splitMonths = false) {
   const roundTrips = oneWayOptions(routeId).map((fare) => ({
     id: fare.id,
     label: fare.label,
     points: fare.points * 2,
+    outboundPoints: fare.points,
     price: null,
   }));
-  return groupOptions(roundTrips).map(({ label, points, price }) => ({
-    label,
-    points,
-    price,
-  }));
+  return groupOptions(roundTrips, splitMonths).map(
+    ({ label, points, outboundPoints, price }) => ({
+      label,
+      points,
+      ...(splitMonths ? { outboundPoints } : {}),
+      price,
+    }),
+  );
 }
 
 function legChoices(fares, selection) {
@@ -200,7 +211,12 @@ function legChoices(fares, selection) {
 // Rank only equivalent totals, favoring the smallest difference between
 // outgoing and return fare families. Points, never a guessed price, drive
 // the subsequent portfolio recommendation.
-export function mixedOptions(routeId, outbound = "", inbound = "") {
+export function mixedOptions(
+  routeId,
+  outbound = "",
+  inbound = "",
+  splitMonths = false,
+) {
   const fares = oneWayOptions(routeId);
   const returnChoices = legChoices(fares, inbound);
   const rank = new Map(fares.map((fare, i) => [fare.id, i]));
@@ -209,16 +225,27 @@ export function mixedOptions(routeId, outbound = "", inbound = "") {
     for (const back of returnChoices) {
       const points = out.points + back.points;
       const difference = Math.abs(rank.get(out.id) - rank.get(back.id));
-      const existing = totals.get(points);
+      const key = splitMonths ? out.points + ":" + back.points : points;
+      const existing = totals.get(key);
       if (existing && existing.difference <= difference) continue;
       const label =
         out.label === back.label
           ? out.label
           : "去程" + out.label + "、回程" + back.label;
-      totals.set(points, { label, points, difference });
+      totals.set(key, {
+        label,
+        points,
+        outboundPoints: out.points,
+        difference,
+      });
     }
   }
   return [...totals.values()]
-    .sort((a, b) => a.points - b.points)
-    .map(({ label, points }) => ({ label, points, price: null }));
+    .sort((a, b) => a.points - b.points || a.outboundPoints - b.outboundPoints)
+    .map(({ label, points, outboundPoints }) => ({
+      label,
+      points,
+      ...(splitMonths ? { outboundPoints } : {}),
+      price: null,
+    }));
 }

@@ -1,5 +1,6 @@
 import { rules } from "./month-engine.mjs";
-import { groupOptions, isGroupFare } from "./fare-candidates.mjs?v=5";
+import { groupOptions, isGroupFare } from "./fare-candidates.mjs?v=6";
+import { monthlyCredits } from "./trip-credit.mjs";
 
 function index(month) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw Error("請選擇有效月份。");
@@ -54,12 +55,15 @@ export function forecast(state, nowMonth, picks = []) {
   const pickedByPlan = new Map(picks.map((p) => [p.planId, p.optionId]));
   for (const plan of state.plans ?? []) {
     if (!pickedByPlan.has(plan.id)) continue;
-    const month = index(plan.month);
-    if (month < t.now || month > t.end) continue;
     const offer = plan.options.find(
       (option) => option.id === pickedByPlan.get(plan.id),
     );
-    if (offer) planned.set(month, (planned.get(month) ?? 0) + offer.points);
+    if (!offer) continue;
+    for (const credit of monthlyCredits(plan, offer)) {
+      const m = index(credit.month);
+      if (m >= t.now && m <= t.end)
+        planned.set(m, (planned.get(m) ?? 0) + credit.points);
+    }
   }
   for (const row of state.records) {
     const m = index(row.month);
@@ -121,10 +125,8 @@ function packageProjection(t, baseline, path) {
     if (!node.option) continue;
     const { plan, option } = node;
     picks.push({ planId: plan.id, optionId: option.id });
-    increments.set(
-      plan.index,
-      (increments.get(plan.index) || 0) + option.points,
-    );
+    for (const { month, points } of option.credits)
+      increments.set(month, (increments.get(month) ?? 0) + points);
   }
   picks.reverse();
   let earliest = null,
@@ -162,17 +164,31 @@ function cheapestForMonth(t, baseline, row, plans, budget) {
     start = effectiveStart(t, end);
   let states = new Map([[0, { cost: 0, score: 0, count: 0, parent: null }]]);
   for (const plan of plans) {
-    const active = plan.index >= start && plan.index <= end;
-    let options;
-    if (!active || gap === 0)
-      options = plan.required ? [plan.cheapest] : [null];
-    else options = plan.required ? plan.quotes : [null, ...plan.quotes];
+    // Multiple tickets with the same points in this window are equivalent for
+    // this month's objective. Other months evaluate both orientations again.
+    const choices = new Map();
+    for (const option of plan.quotes) {
+      let score = 0;
+      if (gap > 0) {
+        for (const { month, points } of option.credits)
+          if (month >= start && month <= end) score += points;
+      }
+      const earlier = choices.get(score);
+      if (
+        !earlier ||
+        option.price < earlier.price ||
+        (option.price === earlier.price && option.points > earlier.points)
+      )
+        choices.set(score, option);
+    }
+    if (!plan.required) choices.set(0, null);
+    const options = [...choices];
     budget.remaining -= states.size * options.length;
     if (budget.remaining < 0) return null;
     const next = new Map();
     for (const parent of states.values()) {
-      for (const option of options) {
-        const score = parent.score + (active && option ? option.points : 0);
+      for (const [additional, option] of options) {
+        const score = parent.score + additional;
         const key = Math.min(gap, score);
         const candidate = {
           cost: parent.cost + (option?.price ?? 0),
@@ -199,6 +215,13 @@ function cheapestForMonth(t, baseline, row, plans, budget) {
   return packageProjection(t, baseline, winner);
 }
 
+function inPlanningHorizon(plan, nowMonth) {
+  const last = monthAt(index(nowMonth) + 12);
+  return [plan.month, plan.returnMonth ?? plan.month].some(
+    (month) => month >= nowMonth && month <= last,
+  );
+}
+
 export function recommend(state, nowMonth) {
   const t = term(state, nowMonth);
   const baseline = forecast(state, nowMonth);
@@ -217,23 +240,25 @@ export function recommend(state, nowMonth) {
   const plans = [];
   let incomplete = false;
   for (const entry of state.plans ?? []) {
-    const m = index(entry.month);
-    if (m < t.now || m > t.now + 12) continue;
+    if (!inPlanningHorizon(entry, nowMonth)) continue;
     const quotes = entry.options.filter((o) => o.price !== null);
     if (!quotes.length || quotes.length !== entry.options.length)
       incomplete = true;
     if (!quotes.length && entry.required)
       return { ...empty, reason: "missing-prices", incomplete: true };
     if (!quotes.length) continue;
-    const cheapest = quotes.reduce((a, b) =>
-      b.price < a.price || (b.price === a.price && b.points > a.points) ? b : a,
-    );
     plans.push({
       id: entry.id,
-      index: m,
       required: entry.required,
-      quotes,
-      cheapest,
+      quotes: quotes.map((option) => ({
+        ...option,
+        credits: monthlyCredits(entry, option)
+          .map((credit) => ({
+            month: index(credit.month),
+            points: credit.points,
+          }))
+          .filter(({ month }) => month >= t.now && month <= t.end),
+      })),
     });
   }
   if (!plans.length)
@@ -257,9 +282,8 @@ export function recommend(state, nowMonth) {
 // as the optimizer's objective minimizes the points bought across the whole
 // itinerary, including mandatory trips; that objective is never shown as cash.
 export function recommendPlanning(state, nowMonth) {
-  const horizon = index(nowMonth) + 12;
   const plans = (state.plans ?? [])
-    .filter((plan) => plan.month >= nowMonth && index(plan.month) <= horizon)
+    .filter((plan) => inPlanningHorizon(plan, nowMonth))
     .map((plan) => ({
       ...plan,
       options: plan.options.filter((option) => !isGroupFare(option.label)),
@@ -281,7 +305,10 @@ export function recommendPlanning(state, nowMonth) {
     .filter((plan) => plan.options.length)
     .map((plan) => ({
       ...plan,
-      options: groupOptions(plan.options).map((option) => ({
+      options: groupOptions(
+        plan.options,
+        !!plan.returnMonth && plan.returnMonth !== plan.month,
+      ).map((option) => ({
         ...option,
         price: option.points,
       })),

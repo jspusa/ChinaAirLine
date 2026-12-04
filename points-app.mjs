@@ -1,10 +1,11 @@
+import { monthlyCredits } from "./trip-credit.mjs";
 import { rules, tierNames } from "./month-engine.mjs";
-import { forecast, recommendPlanning } from "./total-plan.mjs?v=5";
+import { forecast, recommendPlanning } from "./total-plan.mjs?v=6";
 import {
   formatGoalPercent,
   renderForecastChart,
-} from "./forecast-chart.mjs?v=5";
-import { renderBooking } from "./booking-ui.mjs?v=5.1";
+} from "./forecast-chart.mjs?v=6";
+import { renderBooking } from "./booking-ui.mjs?v=6";
 import {
   KEY,
   fresh,
@@ -12,7 +13,7 @@ import {
   save,
   decodeImport,
   recover,
-} from "./planner-storage.mjs?v=5";
+} from "./planner-storage.mjs?v=6";
 import { V1_KEY, V2_KEY } from "./month-storage.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -136,20 +137,23 @@ function book(planId, optionId) {
   const plan = state.plans.find((p) => p.id === planId),
     offer = plan?.options.find((o) => o.id === optionId);
   if (!plan || !offer) throw Error("這個訂票方案已變更，請重新選取。");
-  const existing = state.records.find(
-    (r) => r.kind === "booked" && r.month === plan.month,
+  const credits = monthlyCredits(plan, offer);
+  const records = [...state.records];
+  for (const { month, points } of credits) {
+    const i = records.findIndex(
+      (r) => r.kind === "booked" && r.month === month,
+    );
+    if (i < 0)
+      records.push({ id: crypto.randomUUID(), kind: "booked", month, points });
+    else records[i] = { ...records[i], points: records[i].points + points };
+  }
+  update({ plans: state.plans.filter((p) => p.id !== planId), records });
+  notify(
+    "已轉為已訂 · " +
+      credits
+        .map(({ month, points }) => label(month) + " +" + fmt(points) + " 分")
+        .join("、"),
   );
-  const row = {
-    id: existing?.id ?? crypto.randomUUID(),
-    kind: "booked",
-    month: plan.month,
-    points: (existing?.points ?? 0) + offer.points,
-  };
-  update({
-    plans: state.plans.filter((p) => p.id !== planId),
-    records: [...state.records.filter((r) => r !== existing), row],
-  });
-  notify(label(plan.month) + " 已訂積分 +" + fmt(offer.points) + "。");
 }
 function post(record) {
   const existing = state.records.find(
@@ -187,6 +191,7 @@ function post(record) {
   }
 }
 function ledger(recommendation) {
+  document.querySelector(".ledger").dataset.tab = tab;
   for (const [key, b] of Object.entries(tabs))
     b.setAttribute("aria-pressed", String(key === tab));
   const planned = tab === "planned";
