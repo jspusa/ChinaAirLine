@@ -3,7 +3,7 @@ import {
   groupOptions,
   eligibleOptions,
   strategyOptions,
-} from "./fare-candidates.mjs?v=9";
+} from "./fare-candidates.mjs?v=11";
 import { monthlyCredits } from "./trip-credit.mjs?v=8";
 
 function index(month) {
@@ -642,8 +642,22 @@ function cabinRecommendation(state, nowMonth, strategy) {
     else if (base.earliest)
       result = fitResult(unpriced, nowMonth, emptyFitPath);
   }
+  let pickedFrom = plans;
   if (!result.reason && !result.reached && effectiveStrategy !== "mixed") {
-    const ceiling = cabinCeiling(state, nowMonth, plans, base);
+    // In custom mode, try every allowed cabin for a qualifying combination
+    // first. If none qualifies, give undecided legs D where it is available.
+    if (effectiveStrategy === "custom") {
+      pickedFrom = plans.map((plan) => {
+        if (plan.cabinMode !== "auto") return plan;
+        const options = strategyOptions(
+          plan.options,
+          "business",
+          plan.legSelection,
+        );
+        return options.length ? { ...plan, options } : plan;
+      });
+    }
+    const ceiling = cabinCeiling(state, nowMonth, pickedFrom, base);
     const f = forecast(state, nowMonth, ceiling.picks);
     result = {
       ...result,
@@ -655,7 +669,7 @@ function cabinRecommendation(state, nowMonth, strategy) {
   }
   let cost = 0;
   const picks = result.picks.map((pick) => {
-    const offer = plans
+    const offer = pickedFrom
       .find((p) => p.id === pick.planId)
       .options.find((o) => o.id === pick.optionId);
     if (offer.price == null) cost = null;
@@ -691,7 +705,9 @@ export function recommendPlanning(state, nowMonth, preferences) {
     ...state,
     plans: plans.filter((p) => p.required || p.options.length),
   };
-  if (["business", "economy", "mixed"].includes(preferences?.strategy))
+  if (
+    ["custom", "business", "economy", "mixed"].includes(preferences?.strategy)
+  )
     return cabinRecommendation(filtered, nowMonth, preferences.strategy);
   if (
     preferences?.strategy &&

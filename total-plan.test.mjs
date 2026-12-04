@@ -1004,3 +1004,84 @@ test("single-cabin modes use qualifying required trips before considering option
     [true, 0, 2],
   );
 });
+
+test("custom is available with mixed locked, honors a fixed leg and re-fits the other across rolling months", () => {
+  const p = {
+    ...autoTrip(
+      "west",
+      "2027-01",
+      true,
+      cabinOffer("not-my-leg", "D", 180, 900, 90),
+      cabinOffer("aq", "去程豪華經濟艙標準 A、回程經濟艙基本 Q", 95, 500, 65),
+      cabinOffer("ad", "去程豪華經濟艙標準 A、回程商務艙基本 D", 135, 800, 65),
+    ),
+    legSelection: { outbound: "A", inbound: "" },
+    returnMonth: "2027-02",
+  };
+  const s = state(
+    [record(now, 260), record("2026-02", 13), record("2027-02", 5, "booked")],
+    [p],
+  );
+  let custom = cabin(s, "custom");
+  assert.deepEqual(
+    [
+      custom.mixedAvailable,
+      custom.effectiveStrategy,
+      custom.earliest,
+      custom.fitExcess,
+      ids(custom),
+    ],
+    [false, "custom", "2027-02", 0, ["aq"]],
+  );
+  assert.deepEqual(
+    forecast(s, now, custom.picks)
+      .trajectory.slice(1, 3)
+      .map((r) => [r.earned, r.booked, r.planned]),
+    [
+      [273, 0, 65],
+      [260, 5, 95],
+    ],
+  );
+  s.records[0].points = 220;
+  custom = cabin(s, "custom");
+  assert.deepEqual([custom.fitExcess, ids(custom)], [0, ["ad"]]);
+  p.legSelection.inbound = "Q";
+  custom = cabin(s, "custom");
+  assert.deepEqual(
+    [custom.reached, custom.gap, ids(custom)],
+    [false, 40, ["aq"]],
+  );
+});
+
+test("custom uses D for each undecided leg if no combination reaches the target, and keeps a manual score", () => {
+  const s = state(
+    [record(now, 100)],
+    [
+      autoTrip(
+        "west",
+        "2027-01",
+        true,
+        cabinOffer("economy", "Q", 30),
+        cabinOffer("premium-or-d", "豪華經濟艙靈活 U/W／商務艙基本 D", 90),
+        cabinOffer("higher-premium", "A", 135),
+      ),
+      trip("manual", "2027-02", true, cabinOffer("mine", "自填的票", 15)),
+    ],
+  );
+  const output = cabin(s, "custom");
+  assert.deepEqual(
+    [
+      output.reached,
+      output.peak,
+      output.picks.map((p) => p.label),
+      ids(output),
+    ],
+    [false, 205, ["商務艙基本 D", "自填的票"], ["premium-or-d", "mine"]],
+  );
+  s.records[0].points = 215;
+  const reaches = cabin(s, "custom");
+  assert.deepEqual(
+    [reaches.mixedAvailable, reaches.reached, ids(reaches)],
+    [false, true, ["higher-premium", "mine"]],
+  );
+});

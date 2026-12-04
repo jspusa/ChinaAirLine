@@ -299,7 +299,7 @@ test("cabin visibility and planning priority persist without editing any saved f
   assert.deepEqual(state.preferences, {
     hideBusinessExceptD: true,
     hideEconomyL: true,
-    strategy: "business",
+    strategy: "custom",
   });
   const preferences = {
     hideBusinessExceptD: false,
@@ -320,7 +320,7 @@ test("cabin visibility and planning priority persist without editing any saved f
   }
 });
 
-test("v5 preferences migrate to business while names and multiple bookings persist under v6", () => {
+test("v5 preferences migrate to custom while names and multiple bookings persist", () => {
   const old = {
     ...fresh(),
     version: 5,
@@ -337,14 +337,14 @@ test("v5 preferences migrate to business while names and multiple bookings persi
     };
     const local = store({ [KEY]: JSON.stringify(old) });
     const migrated = load(local);
-    assert.equal(migrated.version, 6);
+    assert.equal(migrated.version, 7);
     assert.deepEqual(migrated.preferences, {
       hideBusinessExceptD: false,
       hideEconomyL: true,
-      strategy: "business",
+      strategy: "custom",
     });
     assert.deepEqual(migrated.records, old.records);
-    for (const newStrategy of ["business", "economy", "mixed"]) {
+    for (const newStrategy of ["custom", "business", "economy", "mixed"]) {
       const preference = { ...migrated.preferences, strategy: newStrategy };
       assert.deepEqual(
         decodeImport({ ...migrated, preferences: preference }).preferences,
@@ -548,4 +548,45 @@ test("v2 imports separate same-month booked entries and stable IDs even when one
   assert.equal(new Set(state.records.map((r) => r.id)).size, 3);
   assert.deepEqual(decodeImport(raw), state);
   assert.deepEqual(load(local), state);
+});
+
+test("custom is the default, v6 choices and saved legs migrate once, and v7 remembers all four modes", () => {
+  assert.equal(fresh().preferences.strategy, "custom");
+  for (const oldStrategy of [undefined, "business", "economy", "mixed"]) {
+    const legSelection = { outbound: "A", inbound: "D" };
+    const old = {
+      ...fresh(),
+      version: 6,
+      preferences: {
+        hideBusinessExceptD: false,
+        hideEconomyL: false,
+        strategy: oldStrategy,
+      },
+      plans: [
+        { ...onePlan(), cabinMode: "auto", destination: "LAX", legSelection },
+      ],
+    };
+    const local = store({ [KEY]: JSON.stringify(old) });
+    let saved = load(local);
+    assert.equal(
+      saved.preferences.strategy,
+      oldStrategy === "economy" || oldStrategy === "mixed"
+        ? oldStrategy
+        : "custom",
+    );
+    assert.deepEqual(saved.plans, old.plans);
+    for (const strategy of ["business", "custom", "mixed", "economy"]) {
+      saved = save(
+        local,
+        { ...saved, preferences: { ...saved.preferences, strategy } },
+        saved,
+      );
+      assert.deepEqual(load(local), saved);
+      assert.equal(
+        decodeImport(local.getItem(KEY)).preferences.strategy,
+        strategy,
+      );
+      assert.deepEqual(saved.plans, old.plans);
+    }
+  }
 });

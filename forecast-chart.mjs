@@ -26,15 +26,16 @@ function positionCursor(chart) {
 
 function draw(chart) {
   const { plot, series, target } = chart;
+  if (!chart.root.open || chart.root.hidden) return;
   const { width, height } = plot.getBoundingClientRect();
   if (!width || !height || !series?.length) return;
 
-  const left = 35,
-    right = width - 4,
-    top = 25,
-    bottom = height - 25;
+  const left = 37,
+    right = width - 6,
+    top = 31,
+    bottom = height - 29;
   const slot = (right - left) / series.length;
-  const barWidth = Math.min(32, slot * 0.66);
+  const barWidth = Math.min(28, slot * 0.62);
   const center = (index) => left + (index + 0.5) * slot;
   // Each column is a goal meter. Surplus points remain in the readout.
   const y = (points) => bottom - (bottom - top) * Math.min(points / target, 1);
@@ -201,6 +202,7 @@ function showMonth(chart, index, reusePlot = false) {
 
 function setup(root) {
   const chart = {
+    root,
     plot: root.querySelector("[data-chart-plot]"),
     previous: root.querySelector("[data-chart-prev]"),
     next: root.querySelector("[data-chart-next]"),
@@ -213,6 +215,20 @@ function setup(root) {
       ]),
     ),
   };
+  // Returning to a screen size restores the choice made there during this visit.
+  const narrow = window.matchMedia("(max-width: 680px)");
+  const openBySize = new Map();
+  const applySize = () => {
+    root.open = openBySize.get(narrow.matches) ?? !narrow.matches;
+  };
+  root.querySelector("summary").addEventListener("click", () => {
+    openBySize.set(narrow.matches, !root.open);
+  });
+  root.addEventListener("toggle", () => {
+    if (root.open) draw(chart);
+  });
+  narrow.addEventListener("change", applySize);
+  applySize();
   const choose = (index) => {
     const next = Math.max(0, Math.min(index, chart.series.length - 1));
     if (next === chart.selected) return;

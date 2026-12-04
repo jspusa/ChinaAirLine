@@ -147,7 +147,7 @@ function matchesStrategy(codes, strategy, pinned) {
   if (codes === "G") return false;
   if (pinned)
     return !!codes && [...codes].some((code) => pinned.includes(code));
-  if (strategy === "mixed") return true;
+  if (strategy === "mixed" || strategy === "custom") return true;
   if (!codes) return false;
   return strategy === "business"
     ? codes === "D"

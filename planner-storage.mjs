@@ -11,9 +11,11 @@ import {
   additionalStrategyFares,
   defaultFarePreferences,
   fareFamilies,
-} from "./fare-candidates.mjs?v=9";
+} from "./fare-candidates.mjs?v=11";
 
 export const KEY = "ci-flight-journal.v3";
+const currentVersion = 7;
+const supportedVersions = [3, 4, 5, 6, currentVersion];
 const tiers = new Set(["dynasty", "gold", "emerald", "paragon"]);
 const modes = new Set(["upgrade", "renew"]);
 const kinds = new Set(["past", "booked"]);
@@ -95,16 +97,19 @@ function readPreferences(value = {}, version) {
   const {
     hideBusinessExceptD = defaultFarePreferences.hideBusinessExceptD,
     hideEconomyL = defaultFarePreferences.hideEconomyL,
-    strategy: storedStrategy = "business",
+    strategy: storedStrategy = "custom",
   } = value;
+  // Earlier clients wrote "business" even when no strategy was selected.
+  // Move that old default once and retain every explicit choice made in v7.
   const strategy =
-    version < 6 && ["fit", "price"].includes(storedStrategy)
-      ? "business"
+    (version < 7 && storedStrategy === "business") ||
+    (version < 6 && ["fit", "price"].includes(storedStrategy))
+      ? "custom"
       : storedStrategy;
   if (
     typeof hideBusinessExceptD !== "boolean" ||
     typeof hideEconomyL !== "boolean" ||
-    !["business", "economy", "mixed"].includes(strategy)
+    !["custom", "business", "economy", "mixed"].includes(strategy)
   )
     fail("艙等顯示或訂票建議設定有誤。");
   return { hideBusinessExceptD, hideEconomyL, strategy };
@@ -112,7 +117,7 @@ function readPreferences(value = {}, version) {
 function validate(data) {
   if (
     !data ||
-    ![3, 4, 5, 6].includes(data.version) ||
+    !supportedVersions.includes(data.version) ||
     !tiers.has(data.tier) ||
     !modes.has(data.mode) ||
     !Array.isArray(data.records) ||
@@ -246,7 +251,7 @@ function validate(data) {
   if (!Number.isSafeInteger(total) || !Number.isSafeInteger(cost))
     fail("合計超過可計算範圍。");
   return {
-    version: 6,
+    version: currentVersion,
     preferences: readPreferences(data.preferences, data.version),
     tier: data.tier,
     mode: data.mode,
@@ -259,7 +264,7 @@ function validate(data) {
 }
 export function fresh() {
   const defaults = freshV2();
-  return validate({ ...defaults, version: 6, plans: [] });
+  return validate({ ...defaults, version: currentVersion, plans: [] });
 }
 function migrate(data) {
   const legacy = readLegacy(data);
@@ -387,7 +392,7 @@ function migrate(data) {
   }
   return validate({
     ...legacy,
-    version: 6,
+    version: currentVersion,
     records: [...records.values()],
     plans,
     migrationNotice: notice,
@@ -395,7 +400,9 @@ function migrate(data) {
 }
 export function decodeImport(raw) {
   const data = json(raw);
-  return [3, 4, 5, 6].includes(data?.version) ? validate(data) : migrate(data);
+  return supportedVersions.includes(data?.version)
+    ? validate(data)
+    : migrate(data);
 }
 function read(storage, key) {
   try {

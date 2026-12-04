@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#F7F4EF" />
+    <meta name="theme-color" content="#ffffff" />
     <title>華航積分手帳｜晉級、續卡與訂票比較</title>
     <link rel="stylesheet" href="./points.css?v=9" />
-    <link rel="stylesheet" href="./booking.css?v=9" />
-    <link rel="stylesheet" href="./forecast-chart.css?v=10" />
-    <link rel="stylesheet" href="./journal.css?v=10.1" />
+    <link rel="stylesheet" href="./booking.css?v=11" />
+    <link rel="stylesheet" href="./forecast-chart.css?v=11" />
+    <link rel="stylesheet" href="./journal.css?v=11" />
   </head>
   <body>
     <header class="mast">
@@ -18,9 +18,17 @@
         </div>
         <div class="mast-actions">
           <span class="local-note">儲存在此瀏覽器</span>
+          <button
+            type="button"
+            id="membershipToggle"
+            aria-expanded="false"
+            aria-controls="membershipControls"
+          >
+            會籍設定
+          </button>
           <details class="fare-settings" id="fareSettings">
             <summary id="settingsToggle">
-              <span aria-hidden="true">⚙︎</span> 設定
+              <span aria-hidden="true">⚙︎</span> 艙等設定
             </summary>
             <div class="fare-settings-panel">
               <fieldset>
@@ -48,48 +56,50 @@
     <main class="shell">
       <header class="settings">
         <h1>我的會籍積分</h1>
-        <div class="goal-pickers">
-          <label
-            >目前卡等
-            <select id="tier">
-              <option value="dynasty">華夏卡</option>
-              <option value="gold">金卡</option>
-              <option value="emerald" selected>翡翠卡</option>
-              <option value="paragon">晶鑽卡</option>
-            </select>
-          </label>
-          <label
-            >計算目標
-            <select id="mode">
-              <option value="upgrade" selected>晉級</option>
-              <option value="renew">續卡</option>
-            </select>
-          </label>
+        <div id="membershipControls" class="membership-controls">
+          <div class="goal-pickers">
+            <label
+              >目前卡等
+              <select id="tier">
+                <option value="dynasty">華夏卡</option>
+                <option value="gold">金卡</option>
+                <option value="emerald" selected>翡翠卡</option>
+                <option value="paragon">晶鑽卡</option>
+              </select>
+            </label>
+            <label
+              >計算目標
+              <select id="mode">
+                <option value="upgrade" selected>晉級</option>
+                <option value="renew">續卡</option>
+              </select>
+            </label>
+          </div>
+          <details id="period" class="period">
+            <summary>當期會籍期間</summary>
+            <div class="period-fields">
+              <label
+                >開始月份<select id="memberStart">
+                  <option value="">選擇月份</option>
+                </select></label
+              >
+              <label
+                >到期月份<select id="memberEnd">
+                  <option value="">選擇月份</option>
+                </select></label
+              >
+            </div>
+            <p class="hint" id="periodHint"></p>
+            <a
+              id="ruleLink"
+              href="https://www.china-airlines.com/tw/zh/member/planning/introduction/member-tiers"
+              target="_blank"
+              rel="noopener"
+              >華航會籍規則 ↗</a
+            >
+          </details>
         </div>
       </header>
-      <details id="period" class="period">
-        <summary>當期會籍期間</summary>
-        <div class="period-fields">
-          <label
-            >開始月份<select id="memberStart">
-              <option value="">選擇月份</option>
-            </select></label
-          >
-          <label
-            >到期月份<select id="memberEnd">
-              <option value="">選擇月份</option>
-            </select></label
-          >
-        </div>
-        <p class="hint" id="periodHint"></p>
-        <a
-          id="ruleLink"
-          href="https://www.china-airlines.com/tw/zh/member/planning/introduction/member-tiers"
-          target="_blank"
-          rel="noopener"
-          >華航會籍規則 ↗</a
-        >
-      </details>
 
       <div class="spread">
         <section class="progress-panel" aria-label="目標積分進度">
@@ -107,7 +117,11 @@
                 >／ <span id="totalTarget">1,400</span> 分</span
               ></span
             >
-            <span id="progressBalance"></span>
+            <span id="progressBalance" hidden
+              ><span id="progressPercent"></span
+              ><span class="balance-separator"> · </span
+              ><span id="progressGap"></span
+            ></span>
           </div>
           <div
             id="totalBar"
@@ -129,35 +143,46 @@
             ><output id="forecastTitle"></output>
           </p>
         </section>
-        <figure id="forecastChart" class="forecast-chart" hidden>
-          <figcaption>
-            <h3>逐月目標進度</h3>
-            <div class="chart-month-nav" role="group" aria-label="選擇預估月份">
-              <button type="button" data-chart-prev aria-label="上個月">
-                ‹
-              </button>
-              <span data-chart-month></span>
-              <button type="button" data-chart-next aria-label="下個月">
-                ›
-              </button>
+        <details id="forecastChart" class="forecast-chart" hidden>
+          <summary class="chart-toggle">
+            <h3>逐月預估</h3>
+            <span class="chart-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="chart-content">
+            <div class="chart-toolbar">
+              <div
+                class="chart-month-nav"
+                role="group"
+                aria-label="選擇預估月份"
+              >
+                <button type="button" data-chart-prev aria-label="上個月">
+                  ‹
+                </button>
+                <span data-chart-month></span>
+                <button type="button" data-chart-next aria-label="下個月">
+                  ›
+                </button>
+              </div>
+              <output data-chart-value aria-live="polite"></output>
             </div>
-          </figcaption>
-          <output data-chart-value aria-live="polite"></output>
-          <svg
-            data-chart-plot
-            role="slider"
-            aria-label="逐月目標達成率，選擇月份"
-            aria-valuemin="1"
-            tabindex="0"
-          ></svg>
-          <div class="chart-legend" aria-label="所選月份積分">
-            <span class="earned">已累積 <b data-chart-count="earned"></b></span>
-            <span class="booked">已訂 <b data-chart-count="booked"></b></span>
-            <span class="planned"
-              >規劃中 <b data-chart-count="planned"></b
-            ></span>
+            <svg
+              data-chart-plot
+              role="slider"
+              aria-label="逐月目標達成率，選擇月份"
+              aria-valuemin="1"
+              tabindex="0"
+            ></svg>
+            <div class="chart-legend" aria-label="所選月份積分">
+              <span class="earned"
+                >已累積 <b data-chart-count="earned"></b
+              ></span>
+              <span class="booked">已訂 <b data-chart-count="booked"></b></span>
+              <span class="planned"
+                >規劃中 <b data-chart-count="planned"></b
+              ></span>
+            </div>
           </div>
-        </figure>
+        </details>
       </div>
 
       <section class="ledger" aria-label="每月積分與訂票計畫">
@@ -262,6 +287,6 @@
       </details>
     </main>
     <noscript>請開啟 JavaScript 以記錄積分及比較訂票選項。</noscript>
-    <script type="module" src="./points-app.mjs?v=9.1"></script>
+    <script type="module" src="./points-app.mjs?v=11"></script>
   </body>
 </html>

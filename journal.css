@@ -12,26 +12,30 @@
   font-style: normal;
   font-weight: 200 1000;
   font-display: swap;
-  unicode-range: U+0020-007E, U+00A0, U+00B7, U+00D7, U+2013-2014, U+2039-203A,
-    U+2212;
+  unicode-range:
+    U+0020-007E, U+00A0, U+00B7, U+00D7, U+2013-2014, U+2039-203A, U+2212;
 }
 :root {
-  --ink: #192a40;
-  --muted: #58616b;
-  --line: #cfcac1;
-  --surface: #fbf9f5;
-  --paper: #f7f4ef;
-  --blue: #20374d;
-  --earned: #20374d;
-  --booked: #58798f;
-  --planned: #9b6b3f;
+  --ink: #182334;
+  --muted: #515f70;
+  --line: #dbe2eb;
+  --surface: #fff;
+  --paper: #f7f9fc;
+  --blue: #0071e3;
+  --blue-soft: #eef6ff;
+  --blue-ink: #005eb9;
+  --field-border: #a7b5c6;
+  --earned: #248a3d;
+  --booked: #eeb818;
+  --planned: #84909e;
   --month-bg: transparent;
   --month-color: transparent;
   --card-shadow: none;
   --curve-field: 12px;
   --curve-panel: 24px;
   --curve-pill: 999px;
-  --ui: "Nunito", "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC",
+  --ui:
+    "Nunito", "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC",
     "Noto Sans TC", system-ui, sans-serif;
   --heading: "Ledger Headings", var(--ui);
   font-family: var(--ui);
@@ -44,9 +48,9 @@ body {
   width: min(1140px, calc(100% - 96px));
 }
 .mast {
-  background: transparent;
+  background: var(--surface);
   border-top: 0;
-  border-bottom: 1px solid #e6e1da;
+  border-bottom: 1px solid var(--line);
 }
 .mast-line {
   min-height: 61px;
@@ -64,8 +68,8 @@ body {
   width: 35px;
   height: 35px;
   border-radius: 50%;
-  color: var(--ink);
-  background: #e7e3db;
+  color: var(--blue);
+  background: var(--blue-soft);
   font: 25px/1 var(--ui);
 }
 .local-note {
@@ -77,11 +81,13 @@ body {
   border-radius: var(--curve-pill);
 }
 .fare-settings > summary span {
-  font: 1.12rem/1 system-ui, sans-serif;
+  font:
+    1.12rem/1 system-ui,
+    sans-serif;
 }
 .fare-settings > summary:hover,
 .fare-settings[open] > summary {
-  background: #e8e4db;
+  background: var(--blue-soft);
 }
 .fare-settings-panel {
   border-radius: 18px;
@@ -93,8 +99,23 @@ main.shell {
   padding-block: 32px 45px;
 }
 .settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 25px;
+  gap: 0 24px;
+}
+.membership-controls {
+  display: contents;
+}
+#membershipToggle {
+  display: none;
+}
+.membership-controls .goal-pickers {
+  grid-column: 2;
+  grid-row: 1;
+}
+.membership-controls .period {
+  grid-column: 1 / -1;
 }
 h1,
 .spread h2,
@@ -128,7 +149,7 @@ label {
 input:not([type="checkbox"]):not([type="radio"]),
 select {
   height: 44px;
-  border: 1px solid #a9aaa6;
+  border: 1px solid var(--field-border);
   border-radius: var(--curve-field);
   background-color: var(--surface);
   color: var(--ink);
@@ -154,16 +175,16 @@ select {
 }
 input:not([type="checkbox"]):focus,
 select:focus {
-  border-color: var(--ink);
+  border-color: var(--blue);
   box-shadow: none;
 }
 :focus-visible {
-  outline: 2px solid #86542d;
+  outline: 2px solid var(--blue);
   outline-offset: 3px;
 }
 .goal-pickers select {
   background-color: var(--surface);
-  border: 1px solid #aaaba8;
+  border: 1px solid var(--field-border);
   border-radius: var(--curve-field);
   padding-inline: 11px 30px;
   height: 44px;
@@ -178,15 +199,15 @@ summary {
   align-content: center;
 }
 summary::marker {
-  color: var(--planned);
+  color: var(--blue-ink);
 }
 .spread {
   display: grid;
   grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
   padding: clamp(20px, 2.25vw, 30px);
-  border: 1px solid #dedbd3;
+  border: 1px solid var(--line);
   border-radius: var(--curve-panel);
-  background: #fffdfa;
+  background: var(--surface);
 }
 main .progress-panel,
 main .forecast-chart,
@@ -246,7 +267,7 @@ main .progress-panel {
 }
 .progress-target {
   font: 550 clamp(1rem, 1.45vw, 1.2rem)/1.3 var(--ui);
-  color: #626366;
+  color: var(--muted);
   white-space: nowrap;
 }
 #progressBalance {
@@ -256,13 +277,10 @@ main .progress-panel {
   font-weight: 560;
   font-size: 0.83rem;
 }
-#progressBalance:empty {
-  display: none;
-}
 #totalBar {
   margin-top: 12px;
-  height: 12px;
-  background: #e8e5df;
+  height: 15px;
+  background: #edf0f4;
   border-radius: var(--curve-pill);
 }
 .segment + .segment:not([style^="width: 0"]) {
@@ -284,9 +302,9 @@ main .progress-panel {
 }
 .progress-legend > span::before {
   position: absolute;
-  width: 7px;
-  height: 7px;
-  inset: 0.46em auto auto 0;
+  width: 8px;
+  height: 8px;
+  inset: 0.42em auto auto 0;
   border-radius: 50%;
 }
 .progress-legend b {
@@ -298,7 +316,7 @@ main .progress-panel {
   margin-top: 16px;
 }
 .forecast-line output {
-  color: #694825;
+  color: var(--blue-ink);
 }
 main .forecast-chart {
   align-self: stretch;
@@ -345,26 +363,6 @@ main .forecast-chart {
 .forecast-chart [data-chart-value] {
   margin-top: 0;
 }
-.forecast-chart svg {
-  margin-top: 6px;
-  height: 163px;
-}
-.forecast-chart .chart-track {
-  fill: #e9e4db;
-}
-.forecast-chart .chart-midline {
-  stroke: #b1aba2;
-}
-.forecast-chart .chart-target,
-.forecast-chart .chart-cursor-frame {
-  stroke: var(--ink);
-}
-.forecast-chart .chart-grid {
-  stroke: #aaa69e;
-}
-.forecast-chart .chart-target-label {
-  fill: var(--ink);
-}
 .chart-legend {
   color: var(--muted);
   font-size: 0.74rem;
@@ -384,13 +382,13 @@ main .ledger {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   width: min(100%, 365px);
   padding: 4px;
-  background: #eae7e0;
+  background: #eaf0f7;
   border-radius: var(--curve-pill);
 }
 .tabs::before {
   display: block;
   border-radius: var(--curve-pill);
-  background: #fffdfa;
+  background: var(--surface);
   box-shadow: 0 1px 4px #192a401c;
 }
 .tabs button {
@@ -402,7 +400,7 @@ main .ledger {
   color: var(--muted);
 }
 .tabs button[aria-pressed="true"] {
-  color: var(--ink);
+  color: var(--blue-ink);
   font-weight: 680;
 }
 .tabs button::before {
@@ -452,12 +450,12 @@ main .ledger {
 .primary,
 .bp-form-footer .primary {
   min-height: 44px;
-  background: var(--ink);
+  background: var(--blue);
 }
 .subtle,
 .record-edit,
 .delete {
-  border-color: #aaa69e;
+  border-color: var(--field-border);
   background: transparent;
 }
 .record-edit {
@@ -479,27 +477,32 @@ main .ledger {
   border-bottom: 1px solid var(--line);
 }
 .month-alternate {
-  --month-bg: #eeeae2;
+  --month-bg: #f1f5fa;
   --month-color: transparent;
 }
 #bookingRoot {
   padding-top: 22px;
 }
 .bp-strategy-options {
-  background: #efede7;
-  border-color: #cdcac1;
+  display: inline-grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: min(100%, 336px);
+  background: #eff3f8;
+  border-color: var(--line);
   border-radius: var(--curve-pill);
   padding: 3px;
 }
 .bp-strategy-options span {
+  min-width: 0;
+  padding-inline: 3px;
   border-radius: var(--curve-pill);
 }
 .bp-strategy-options input:checked + span {
-  background: var(--ink);
+  background: var(--blue);
 }
 .bp-strategy-options input:disabled + span {
-  background: #e5e3dd;
-  color: #666763;
+  background: #e7ebf1;
+  color: #626c78;
 }
 .bp-estimate,
 .bp-advice,
@@ -507,18 +510,18 @@ main .ledger {
   color: var(--ink);
 }
 .bp-estimate {
-  border-left-color: var(--planned);
+  border-left-color: var(--blue);
 }
 .bp-offer,
 .bp-return-fields {
   border-radius: var(--curve-field);
 }
 .bp-return-fields {
-  background: #e2e9e9;
+  background: #e7f0fc;
 }
 .bp-quotes[open],
 .bp-alternatives[open] {
-  scrollbar-color: #a8a49a transparent;
+  scrollbar-color: #a8b8c9 transparent;
 }
 .bp-table th,
 .bp-table td {
@@ -535,13 +538,13 @@ main .ledger {
 }
 @media (hover: hover) {
   .primary:hover {
-    background: #314b63;
+    background: #0066cc;
   }
   .record-edit:hover,
   .subtle:hover,
   .delete:hover,
   .chart-month-nav button:not(:disabled):hover {
-    background: #ece8df;
+    background: var(--blue-soft);
   }
 }
 @media (max-width: 840px) {
@@ -570,7 +573,7 @@ main .ledger {
     width: calc(100% - 36px);
   }
   main.shell {
-    padding-block: 23px 36px;
+    padding-block: 12px 32px;
   }
   .mast-line {
     min-height: 48px;
@@ -578,6 +581,12 @@ main .ledger {
   .brand {
     gap: 9px;
     font-size: 0.88rem;
+  }
+  .mast-actions {
+    gap: 3px;
+  }
+  .fare-settings > summary {
+    padding-inline: 5px;
   }
   .brand-mark {
     width: 29px;
@@ -588,12 +597,43 @@ main .ledger {
     display: none;
   }
   .settings {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 15px;
+    margin-bottom: 8px;
+    gap: 0 8px;
+  }
+  #membershipToggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 8px;
+    border-radius: var(--curve-field);
+    color: var(--blue-ink);
+    background: transparent;
+    font-size: 0.84rem;
+    font-weight: 650;
+  }
+  #membershipToggle::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  #membershipToggle[aria-expanded="true"]::after {
+    transform: translateY(2px) rotate(225deg);
+  }
+  .membership-controls {
+    display: none;
+  }
+  body:has(#membershipToggle[aria-expanded="true"]) .membership-controls {
+    display: block;
+    grid-column: 1 / -1;
+    padding-top: 8px;
   }
   h1 {
-    font-size: clamp(1.85rem, 8.5vw, 2.15rem);
+    font-size: clamp(1.58rem, 6.8vw, 1.875rem);
   }
   .goal-pickers {
     width: 100%;
@@ -605,37 +645,33 @@ main .ledger {
   }
   .spread {
     display: block;
-    padding: 18px clamp(12px, 3.8vw, 22px) 13px;
+    padding: 14px clamp(12px, 3.8vw, 22px) 0;
     border-radius: 20px;
   }
   main .progress-panel {
     max-width: none;
-    padding: 0 0 17px;
+    padding: 0 0 12px;
   }
   .goal-line {
     column-gap: 10px;
   }
   .progress-score {
-    margin-top: 9px;
+    margin: 6px 0 3px;
   }
   #totalValue {
-    font-size: clamp(3rem, 14vw, 3.55rem);
+    font-size: clamp(2.45rem, 10.3vw, 2.9rem);
   }
   .progress-legend {
-    margin-top: 12px;
+    margin-top: 9px;
   }
   .progress-legend b {
     font-size: 1.23rem;
   }
   main .forecast-chart {
     margin: 0;
-    padding: 10px 0 0;
+    padding: 0;
     border-left: 0;
     border-top: 1px solid var(--line);
-  }
-  .forecast-chart svg {
-    height: 112px;
-    margin-top: 0;
   }
   .forecast-chart h3 {
     font-size: 1.1rem;
@@ -654,7 +690,7 @@ main .ledger {
     margin-top: 1px;
   }
   main .ledger {
-    margin-top: 18px;
+    margin-top: 13px;
   }
   .tabs {
     gap: 0;
@@ -663,7 +699,7 @@ main .ledger {
     font-size: 0.87rem;
   }
   .entry-heading {
-    padding: 17px 0 12px;
+    padding: 13px 0 8px;
   }
   .core-fields {
     gap: 8px;
@@ -678,8 +714,7 @@ main .ledger {
   }
 }
 /* The chart and main readout share the selected month and the same three inks. */
-.spread .chart-legend,
-.spread [data-chart-value] {
+.spread .chart-legend {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -690,10 +725,29 @@ main .ledger {
 }
 @media (max-width: 680px) {
   .progress-overview {
-    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0 8px;
   }
-  .progress-overview .goal-line {
-    flex: 0 0 100%;
+  .goal-line {
+    gap: 2px 6px;
+  }
+  #progressMonth {
+    margin: 0;
+  }
+  #totalBar {
+    margin-top: 8px;
+  }
+  #progressBalance {
+    margin-top: 3px;
+  }
+  .forecast-line {
+    margin-top: 7px;
+  }
+  .entry-heading .hint {
+    display: none;
+  }
+  .ledger[data-tab="booked"] .core-fields {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
   }
   .forecast-chart figcaption {
     gap: 0;
@@ -705,9 +759,9 @@ main .ledger {
   max-width: none;
   margin: 18px 0 0;
   padding: clamp(16px, 2vw, 24px);
-  border: 1px solid #cdd7d7;
+  border: 1px solid #d1e3fa;
   border-radius: var(--curve-panel);
-  background: #edf2f1;
+  background: #f2f7ff;
 }
 .bp-form > .bp-fields {
   max-width: 740px;
@@ -776,15 +830,93 @@ main .ledger {
   }
 }
 @media (max-width: 370px) {
+  .mast-line,
+  .brand {
+    gap: 4px;
+  }
+  .brand,
+  #membershipToggle,
+  .fare-settings > summary {
+    white-space: nowrap;
+  }
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    font-size: 17px;
+  }
+  #membershipToggle,
+  .fare-settings > summary {
+    padding-inline: 3px;
+  }
   .period-fields {
     grid-template-columns: minmax(0, 1fr);
   }
-  .core-fields > label:has(#entryMonth),
-  #entryNameField,
+  .ledger[data-tab="past"] .core-fields > label:has(#entryMonth),
   .bp-fields .bp-field {
     grid-column: 1 / -1;
   }
   .core-fields .primary {
     grid-column: auto;
+  }
+}
+
+.fare-settings-panel input[type="checkbox"] {
+  accent-color: var(--blue);
+}
+@media (max-width: 680px) and (max-height: 720px) {
+  main.shell {
+    padding-top: 8px;
+  }
+  .settings {
+    margin: 0;
+  }
+  .settings h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .spread {
+    padding-top: 11px;
+  }
+  main .progress-panel {
+    padding-bottom: 8px;
+  }
+  .progress-score {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px;
+  }
+  #progressBalance {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 1px;
+    margin: 0;
+    font-size: 0.76rem;
+  }
+  #progressPercent {
+    font-weight: 700;
+  }
+  .balance-separator {
+    display: none;
+  }
+  .progress-legend > span {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 4px;
+    padding-inline-start: 11px;
+  }
+  .progress-legend b {
+    font-size: 1rem;
+  }
+  main .ledger {
+    margin-top: 9px;
+  }
+  .entry-heading {
+    padding-block: 8px 6px;
   }
 }

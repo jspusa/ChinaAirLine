@@ -1,11 +1,11 @@
 import { bookedCredits } from "./trip-credit.mjs?v=8";
 import { rules, tierNames } from "./month-engine.mjs";
-import { forecast, recommendPlanning } from "./total-plan.mjs?v=9";
+import { forecast, recommendPlanning } from "./total-plan.mjs?v=11";
 import {
   formatGoalPercent,
   renderForecastChart,
-} from "./forecast-chart.mjs?v=6";
-import { renderBooking } from "./booking-ui.mjs?v=9.1";
+} from "./forecast-chart.mjs?v=11";
+import { renderBooking } from "./booking-ui.mjs?v=11";
 import {
   KEY,
   fresh,
@@ -13,7 +13,7 @@ import {
   save,
   decodeImport,
   recover,
-} from "./planner-storage.mjs?v=9";
+} from "./planner-storage.mjs?v=11";
 import { V1_KEY, V2_KEY } from "./month-storage.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -64,7 +64,7 @@ function button(text, onClick, accessible) {
   return node;
 }
 let state = fresh(),
-  tab = "past",
+  tab = matchMedia("(max-width: 680px)").matches ? "booked" : "past",
   now = thisMonth(),
   selected = now,
   editingId = null,
@@ -154,6 +154,11 @@ function showEditor(refreshMonths = true) {
     : row
       ? "更新積分"
       : "儲存積分";
+  $("entryTitle").textContent = booked
+    ? row
+      ? "編輯行程"
+      : "新增行程"
+    : "過去每月積分";
   $("deleteEdit").hidden = !row;
   $("cancelEdit").hidden = !booked || !row;
 }
@@ -228,7 +233,6 @@ function ledger(recommendation) {
     });
     return;
   }
-  $("entryTitle").textContent = tab === "past" ? "過去每月積分" : "已訂行程";
   $("entryHelp").textContent =
     tab === "past" ? "選月份，填整月合計。" : "同月可分筆新增。";
   const rows = state.records
@@ -331,8 +335,11 @@ function showProgress(row, projection, peakRow, hasData) {
       : difference === 0
         ? "達標"
         : "差 " + fmt(-difference) + " 分";
-  $("progressBalance").textContent =
-    hasData && row ? formatGoalPercent(total, target) + " · " + balance : "";
+  $("progressBalance").hidden = !hasData || !row;
+  $("progressPercent").textContent = row
+    ? formatGoalPercent(total, target)
+    : "";
+  $("progressGap").textContent = row ? balance : "";
   const bar = $("totalBar");
   const scale = Math.max(target || 1, total);
   const values = [];
@@ -450,6 +457,13 @@ function changePreferences(patch) {
 for (const key of ["hideBusinessExceptD", "hideEconomyL"])
   $(key).onchange = () => changePreferences({ [key]: $(key).checked });
 const settings = $("fareSettings");
+const membershipToggle = $("membershipToggle");
+membershipToggle.onclick = () => {
+  membershipToggle.setAttribute(
+    "aria-expanded",
+    String(membershipToggle.getAttribute("aria-expanded") !== "true"),
+  );
+};
 document.addEventListener("pointerdown", (event) => {
   if (settings.open && !settings.contains(event.target)) settings.open = false;
 });
