@@ -1,4 +1,4 @@
-import { recommendPlanning } from "./total-plan.mjs?v=11";
+import { recommendPlanning } from "./total-plan.mjs?v=15";
 import {
   automaticOptions,
   chineseFareLabel,
@@ -13,7 +13,7 @@ import {
   oneWayOptions,
   routes,
   routesForCountry,
-} from "./fare-candidates.mjs?v=11";
+} from "./fare-candidates.mjs?v=15";
 
 const sessions = new WeakMap();
 const allFareCodes = fareFamilies.map(({ id }) => id).join("");
@@ -373,11 +373,15 @@ function optionalQuotes(options, draft, route, labels) {
     }
     details.append(table);
     if (route?.sourceUrl) {
-      const source = node("a", "bp-source", "查詢航線資料");
+      const source = node("a", "bp-source", route.sourceLabel);
       source.href = route.sourceUrl;
       source.target = "_blank";
       source.rel = "noopener";
       details.append(source);
+      if (route.id === "SIN")
+        details.append(
+          node("p", "hint", "新加坡航班的豪華經濟艙依實際班次販售。"),
+        );
     }
   });
   return details;

@@ -9,13 +9,17 @@ import {
 
 import {
   additionalStrategyFares,
+  automaticOptions,
+  chineseFareLabel,
   defaultFarePreferences,
   fareFamilies,
-} from "./fare-candidates.mjs?v=11";
+  mixedCatalogOptions,
+  oneWayOptions,
+} from "./fare-candidates.mjs?v=15";
 
 export const KEY = "ci-flight-journal.v3";
-const currentVersion = 7;
-const supportedVersions = [3, 4, 5, 6, currentVersion];
+const currentVersion = 8;
+const supportedVersions = [3, 4, 5, 6, 7, currentVersion];
 const tiers = new Set(["dynasty", "gold", "emerald", "paragon"]);
 const modes = new Set(["upgrade", "renew"]);
 const kinds = new Set(["past", "booked"]);
@@ -114,6 +118,119 @@ function readPreferences(value = {}, version) {
     fail("艙等顯示或訂票建議設定有誤。");
   return { hideBusinessExceptD, hideEconomyL, strategy };
 }
+
+// Only these one-way estimates differed in the last published catalog.
+const oldWest = { J: 140 };
+const v7Fares = {
+  YVR: oldWest,
+  LAX: oldWest,
+  ONT: oldWest,
+  SEA: oldWest,
+  SFO: oldWest,
+  PHX: oldWest,
+  JFK: { J: 145 },
+  SIN: { L: null, E: null, A: null, UW: null },
+  SGN: { L: null },
+  LHR: { L: null },
+  MEL: { L: null },
+};
+function previousFares(destination, preferences) {
+  const changes = v7Fares[destination];
+  return oneWayOptions(destination, preferences).flatMap((fare) => {
+    if (!changes || !Object.hasOwn(changes, fare.id)) return [fare];
+    const points = changes[fare.id];
+    return points === null ? [] : [{ ...fare, points }];
+  });
+}
+function catalogFor(plan, lookup) {
+  const cross = !!plan.returnMonth && plan.returnMonth !== plan.month;
+  const legs = plan.legSelection;
+  return legs
+    ? mixedCatalogOptions(
+        plan.destination,
+        legs.outbound,
+        legs.inbound,
+        cross,
+        undefined,
+        lookup,
+      )
+    : automaticOptions(plan.destination, cross, undefined, lookup);
+}
+
+function nextFareId(plan, version, label, ids) {
+  let id = plan.id + "/" + version + "/" + label;
+  while (ids.has(id)) id += "+";
+  ids.add(id);
+  return id;
+}
+
+function refreshCatalog(plan, ids) {
+  if (plan.cabinMode !== "auto" || !Object.hasOwn(v7Fares, plan.destination))
+    return;
+  const previous = catalogFor(plan, previousFares);
+  const byLabel = new Map(previous.map((fare) => [fare.label, fare]));
+  const savedLabels = new Set();
+  const duplicates = new Set();
+  for (const fare of plan.options) {
+    const label = fare.label;
+    if (savedLabels.has(label)) duplicates.add(label);
+    savedLabels.add(label);
+  }
+  // Partial catalogs and imported hand-picked lists do not establish provenance.
+  if (
+    !previous.length ||
+    !previous.every((fare) => savedLabels.has(fare.label))
+  )
+    return;
+
+  const preserved = [];
+  const personalLabels = new Set();
+  const oldIds = new Map();
+  for (const offer of plan.options) {
+    const label = offer.label;
+    const old = byLabel.get(label);
+    if (
+      old &&
+      !duplicates.has(label) &&
+      offer.price === null &&
+      old.points === offer.points &&
+      old.outboundPoints === offer.outboundPoints
+    ) {
+      for (const alternative of label.split("／"))
+        oldIds.set(alternative, offer.id);
+    } else {
+      preserved.push(offer);
+      for (const alternative of chineseFareLabel(label).split("／"))
+        personalLabels.add(alternative);
+    }
+  }
+  const reusedIds = new Set();
+  for (const fare of catalogFor(plan, oneWayOptions)) {
+    // When the new chart groups an extra cabin at the same score, a saved
+    // personal quote still applies only to the specific cabins that it named.
+    const alternatives = fare.label
+      .split("／")
+      .filter((label) => !personalLabels.has(label));
+    if (!alternatives.length) continue;
+    const label = alternatives.join("／");
+    const oldId = alternatives
+      .map((part) => oldIds.get(part))
+      .find((id) => id && !reusedIds.has(id));
+    const id = oldId ?? nextFareId(plan, "v8", label, ids);
+    reusedIds.add(id);
+    preserved.push({
+      id,
+      label,
+      ...(fare.outboundPoints === undefined
+        ? {}
+        : { outboundPoints: fare.outboundPoints }),
+      points: fare.points,
+      price: null,
+    });
+  }
+  plan.options = preserved;
+}
+
 function validate(data) {
   if (
     !data ||
@@ -223,11 +340,9 @@ function validate(data) {
   });
   for (const plan of plans) {
     if (data.version < 6) {
-      for (const fare of additionalStrategyFares(plan)) {
+      for (const fare of additionalStrategyFares(plan, previousFares)) {
         // Decoding the same backup must yield the same IDs for multi-tab saves.
-        let id = plan.id + "/v6/" + fare.label;
-        while (ids.has(id)) id += "+";
-        ids.add(id);
+        const id = nextFareId(plan, "v6", fare.label, ids);
         plan.options.push({
           id,
           label: fare.label,
@@ -239,6 +354,7 @@ function validate(data) {
         });
       }
     }
+    if (data.version < 8) refreshCatalog(plan, ids);
     let maxPoints = 0,
       maxCost = 0;
     for (const offer of plan.options) {

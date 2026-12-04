@@ -337,7 +337,7 @@ test("v5 preferences migrate to custom while names and multiple bookings persist
     };
     const local = store({ [KEY]: JSON.stringify(old) });
     const migrated = load(local);
-    assert.equal(migrated.version, 7);
+    assert.equal(migrated.version, 8);
     assert.deepEqual(migrated.preferences, {
       hideBusinessExceptD: false,
       hideEconomyL: true,
@@ -589,4 +589,145 @@ test("custom is the default, v6 choices and saved legs migrate once, and v7 reme
       assert.deepEqual(saved.plans, old.plans);
     }
   }
+});
+
+test("v7 computed fares refresh on load and import; pinned cross-month legs and booked history survive", () => {
+  const routes = ["LAX", "SEA", "ONT", "SFO", "PHX", "YVR", "JFK"];
+  const plans = routes.map((destination) => {
+    const east = destination === "JFK";
+    return {
+      ...onePlan(),
+      id: destination,
+      destination,
+      cabinMode: "auto",
+      month: "2027-01",
+      returnMonth: "2027-02",
+      legSelection: { outbound: "J", inbound: "D" },
+      options: [
+        {
+          id: destination + "-quote",
+          label: "去程商務艙靈活 J、回程商務艙基本 D",
+          points: east ? 255 : 245,
+          outboundPoints: east ? 145 : 140,
+          price: null,
+        },
+      ],
+    };
+  });
+  const records = [
+    { id: "past", kind: "past", month: "2026-12", points: 280 },
+    {
+      id: "ticket",
+      kind: "booked",
+      month: "2027-02",
+      points: 145,
+      name: "紐約",
+    },
+  ];
+  const old = { ...fresh(), version: 7, records, plans };
+  const raw = JSON.stringify(old);
+  const local = store({ [KEY]: raw });
+  const next = load(local);
+  for (const [i, plan] of next.plans.entries()) {
+    const east = plan.destination === "JFK";
+    const original = plans[i];
+    assert.deepEqual(plan, {
+      ...original,
+      options: [
+        {
+          ...original.options[0],
+          points: east ? 290 : 255,
+          outboundPoints: east ? 180 : 150,
+        },
+      ],
+    });
+  }
+  assert.deepEqual(next.records, records);
+  assert.deepEqual(decodeImport(raw), next);
+  assert.deepEqual(decodeImport(JSON.stringify(next)), next);
+  assert.deepEqual(save(local, next, next), next);
+  assert.deepEqual(load(local), next);
+
+  // A real quote (including a zero quote), a hand-corrected allocation with
+  // the same total, and an incomplete hand-picked list all retain their inputs.
+  for (const patch of [
+    { price: 0 },
+    { price: 65000 },
+    { outboundPoints: 141 },
+    { points: 199 },
+  ]) {
+    const plan = {
+      ...plans[0],
+      options: [{ ...plans[0].options[0], ...patch }],
+    };
+    assert.deepEqual(decodeImport({ ...old, plans: [plan] }).plans, [plan]);
+  }
+  const incomplete = { ...plans[0] };
+  delete incomplete.legSelection;
+  assert.deepEqual(decodeImport({ ...old, plans: [incomplete] }).plans, [
+    incomplete,
+  ]);
+  const manual = { ...incomplete, cabinMode: "manual" };
+  assert.deepEqual(decodeImport({ ...old, plans: [manual] }).plans, [manual]);
+});
+
+test("v7 Singapore adds newly covered cabins and keeps a corrected Y/B/M quote exclusive to those codes", () => {
+  const options = [
+    ["basic", "經濟艙基本 R/Q/H/N", 32],
+    ["standard", "經濟艙標準 K/V/T", 36],
+    ["flex", "經濟艙靈活 Y/B/M", 48],
+    ["d", "商務艙基本 D", 64],
+    ["c", "商務艙標準 C", 78],
+    ["j", "商務艙靈活 J", 86],
+  ].map(([id, label, points]) => ({ id, label, points, price: null }));
+  const plan = { ...onePlan(), cabinMode: "auto", destination: "SIN", options };
+  const old = { ...fresh(), version: 7, plans: [plan] };
+  const update = () => decodeImport(old).plans[0].options;
+  const merged = update();
+  assert.equal(merged.length, 9);
+  assert.equal(
+    merged.find((o) => o.id === "flex").label,
+    "經濟艙靈活 Y/B/M／豪華經濟艙基本 E",
+  );
+  for (const [label, points] of [
+    ["經濟艙特惠 L", 24],
+    ["豪華經濟艙標準 A", 52],
+    ["豪華經濟艙靈活 U/W", 60],
+  ])
+    assert.equal(merged.find((o) => o.label === label).points, points);
+  old.records = [
+    {
+      id: merged.find((o) => o.label === "豪華經濟艙標準 A").id,
+      kind: "past",
+      month: "2026-12",
+      points: 600,
+    },
+  ];
+  options[2].points = 46;
+  const custom = {
+    id: "personal",
+    label: "我的報價",
+    points: 73,
+    price: 19000,
+  };
+  options.push(custom);
+  const corrected = update();
+  assert.deepEqual(
+    corrected.find((o) => o.id === "flex"),
+    options[2],
+  );
+  assert.deepEqual(
+    corrected.find((o) => o.id === "personal"),
+    custom,
+  );
+  assert.equal(
+    corrected.find((o) => o.label === "豪華經濟艙基本 E").points,
+    48,
+  );
+  assert.equal(corrected.filter((o) => o.label.includes("Y/B/M")).length, 1);
+  assert.ok(corrected.every((o) => o.id !== old.records[0].id));
+  const local = store({ [KEY]: JSON.stringify(old) });
+  const state = load(local);
+  save(local, state, state);
+  assert.deepEqual(load(local).plans[0].options, corrected);
 });

@@ -1,11 +1,11 @@
 import { bookedCredits } from "./trip-credit.mjs?v=8";
 import { rules, tierNames } from "./month-engine.mjs";
-import { forecast, recommendPlanning } from "./total-plan.mjs?v=11";
+import { forecast, recommendPlanning } from "./total-plan.mjs?v=15";
 import {
   formatGoalPercent,
   renderForecastChart,
 } from "./forecast-chart.mjs?v=13";
-import { renderBooking } from "./booking-ui.mjs?v=14";
+import { renderBooking } from "./booking-ui.mjs?v=15";
 import {
   KEY,
   fresh,
@@ -13,7 +13,7 @@ import {
   save,
   decodeImport,
   recover,
-} from "./planner-storage.mjs?v=11";
+} from "./planner-storage.mjs?v=15";
 import { V1_KEY, V2_KEY } from "./month-storage.mjs";
 
 const $ = (id) => document.getElementById(id);

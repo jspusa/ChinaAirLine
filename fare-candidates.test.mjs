@@ -32,7 +32,7 @@ test("Tokyo defaults to Narita; previously saved airports are available only on 
   assert.deepEqual(ids(""), []);
 });
 
-test("every city belongs to a selectable country and the six US airports have route estimates", () => {
+test("every city belongs to a selectable country and the six US airports use the official route scores", () => {
   const us = routes.filter((route) => route.countryCode === "US");
   assert.deepEqual(us.map(({ id }) => id).sort(), [
     "JFK",
@@ -48,11 +48,14 @@ test("every city belongs to a selectable country and the six US airports have ro
       route.country,
     );
     assert.ok(route.short && route.label.includes(route.short));
+    assert.equal(route.sourceLabel, "華航官方積分試算");
+    assert.equal(
+      route.sourceUrl,
+      "https://dynasty-flyer.china-airlines.com/member/mileagecalculator/earn?lang=zh-TW",
+    );
   }
-  for (const { id, label, sourceLabel, sourceUrl } of us) {
+  for (const { id, label } of us) {
     assert.ok(label.includes(id));
-    assert.equal(sourceLabel, "航線對照表估值");
-    assert.match(sourceUrl, /^https:/);
     assert.equal(
       oneWayOptions(id).find((fare) => fare.id === "D").points,
       id === "JFK" ? 110 : 105,
@@ -63,8 +66,29 @@ test("every city belongs to a selectable country and the six US airports have ro
     );
     assert.equal(
       oneWayOptions(id).find((fare) => fare.id === "J").points,
-      id === "JFK" ? 145 : 140,
+      id === "JFK" ? 180 : 150,
     );
+  }
+});
+
+test("official calculator scores include newly published cabins and work for saved Tokyo airports", () => {
+  for (const [route, family, points] of [
+    ["SIN", "L", 12],
+    ["SIN", "E", 24],
+    ["SIN", "A", 26],
+    ["SIN", "UW", 30],
+    ["LHR", "L", 33],
+    ["MEL", "L", 18],
+    ["SGN", "L", 6],
+    ["YVR", "J", 150],
+  ]) {
+    assert.equal(
+      oneWayOptions(route).find((fare) => fare.id === family)?.points,
+      points,
+    );
+  }
+  for (const tokyo of ["HND", "TYO"]) {
+    assert.deepEqual(oneWayOptions(tokyo), oneWayOptions("NRT"));
   }
 });
 
@@ -206,8 +230,9 @@ test("undecided routes offer distinct roundtrip point totals with Chinese cabin 
     automaticOptions("FRA").find((o) => o.label === "商務艙標準 C").points,
     250,
   );
-  assert.ok(
-    automaticOptions("SIN").every((o) => !o.label.includes("豪華經濟艙")),
+  assert.equal(
+    automaticOptions("SIN").find((o) => o.label === "豪華經濟艙標準 A").points,
+    52,
   );
 });
 
@@ -238,7 +263,14 @@ test("one-way candidates expose only a route's applicable fares and keep the req
     mixedOptions("YVR", "R", "Q")[0].label,
     "去程經濟艙基本 R、回程經濟艙基本 Q",
   );
-  assert.deepEqual(mixedOptions("SIN", "A", ""), []);
+  assert.deepEqual(mixedOptions("SIN", "A", "D", true), [
+    {
+      label: "去程豪華經濟艙標準 A、回程商務艙基本 D",
+      points: 58,
+      outboundPoints: 26,
+      price: null,
+    },
+  ]);
   assert.deepEqual(mixedOptions("YVR", "", "G"), []);
   assert.deepEqual(mixedOptions("unknown"), []);
 });

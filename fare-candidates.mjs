@@ -234,45 +234,33 @@ export function groupOptions(options, splitMonths = false) {
   );
 }
 
-// Estimated one-way points for each fareFamilies column, in order. The June
-// 2026 observations are route-specific calculator readings published by the
-// person who queried them. North America uses the published route table below.
-// Remaining rows retain the site's older estimates (classic.html). A null
-// means the source has no usable estimate for that cabin.
-const observed =
-  "https://littlex.org/services/china-airlines-consulting-22routes-20260616/";
-const legacy = "./classic.html";
-const routeTable =
-  "https://jazztalk.tw/china-airlines-dynasty-member-new-system-guide/";
-// The published table explicitly lists these airports together. These are
-// planning estimates; an actual passenger's posted points take precedence.
-const northAmericaWest = [33, 40, 60, 85, 85, 90, 100, 105, 125, 140];
-const tokyo = [12, 16, 18, 24, 24, 26, 30, 32, 39, 43];
-const legacyEurope = [null, 40, 60, 85, 85, 90, 100, 105, 125, 150];
-const longPacific = [null, 25, 40, 55, 55, 60, 65, 75, 85, 100];
+// CI status points per leg, in fareFamilies order. The official calculator
+// returned the same points in both directions for each route on 2026-12-04.
+// Taipei uses TPE except TSA–HND. TYO is a saved Tokyo city identifier.
+const officialCalculator =
+  "https://dynasty-flyer.china-airlines.com/member/mileagecalculator/earn?lang=zh-TW";
 const routeData = {
-  HAN: [observed, [6, 8, 10, 16, 16, 18, 22, 24, 30, 32]],
-  YVR: [routeTable, northAmericaWest],
-  LAX: [routeTable, northAmericaWest],
-  TYO: [observed, tokyo],
-  NRT: [observed, tokyo],
-  HND: [observed, tokyo],
-  FUK: [observed, [10, 14, 16, 22, 22, 24, 28, 30, 36, 40]],
-  // Only the economy and business cabins are considered for this route.
-  SIN: [legacy, [null, 16, 18, 24, null, null, null, 32, 39, 43]],
-  KIX: [observed, tokyo],
-  CTS: [observed, [14, 18, 20, 26, 26, 28, 32, 34, 40, 45]],
-  ICN: [observed, [8, 10, 12, 18, 18, 20, 24, 26, 32, 34]],
-  SGN: [observed, [null, 8, 10, 16, 16, 18, 22, 24, 30, 32]],
-  ONT: [routeTable, northAmericaWest],
-  SEA: [routeTable, northAmericaWest],
-  SFO: [routeTable, northAmericaWest],
-  PHX: [routeTable, northAmericaWest],
-  JFK: [routeTable, [38, 45, 65, 90, 90, 95, 105, 110, 130, 145]],
-  FRA: [observed, [33, 40, 60, 85, 85, 90, 100, 105, 125, 150]],
-  LHR: [legacy, legacyEurope],
-  MEL: [legacy, longPacific],
-  BNE: [observed, [18, 25, 40, 55, 55, 60, 65, 75, 85, 100]],
+  HAN: [6, 8, 10, 16, 16, 18, 22, 24, 30, 32],
+  YVR: [33, 40, 60, 85, 85, 90, 100, 105, 125, 150],
+  LAX: [33, 40, 60, 85, 85, 90, 100, 105, 125, 150],
+  TYO: [12, 16, 18, 24, 24, 26, 30, 32, 39, 43],
+  NRT: [12, 16, 18, 24, 24, 26, 30, 32, 39, 43],
+  HND: [12, 16, 18, 24, 24, 26, 30, 32, 39, 43],
+  FUK: [10, 14, 16, 22, 22, 24, 28, 30, 36, 40],
+  SIN: [12, 16, 18, 24, 24, 26, 30, 32, 39, 43],
+  KIX: [12, 16, 18, 24, 24, 26, 30, 32, 39, 43],
+  CTS: [14, 18, 20, 26, 26, 28, 32, 34, 40, 45],
+  ICN: [8, 10, 12, 18, 18, 20, 24, 26, 32, 34],
+  SGN: [6, 8, 10, 16, 16, 18, 22, 24, 30, 32],
+  ONT: [33, 40, 60, 85, 85, 90, 100, 105, 125, 150],
+  SEA: [33, 40, 60, 85, 85, 90, 100, 105, 125, 150],
+  SFO: [33, 40, 60, 85, 85, 90, 100, 105, 125, 150],
+  PHX: [33, 40, 60, 85, 85, 90, 100, 105, 125, 150],
+  JFK: [38, 45, 65, 90, 90, 95, 105, 110, 130, 180],
+  FRA: [33, 40, 60, 85, 85, 90, 100, 105, 125, 150],
+  LHR: [33, 40, 60, 85, 85, 90, 100, 105, 125, 150],
+  MEL: [18, 25, 40, 55, 55, 60, 65, 75, 85, 100],
+  BNE: [18, 25, 40, 55, 55, 60, 65, 75, 85, 100],
 };
 
 export const countries = [
@@ -287,24 +275,15 @@ export const countries = [
   ["GB", "英國"],
 ].map(([id, label]) => ({ id, label }));
 
-const sourceLabels = new Map([
-  [observed, "積分查詢紀錄"],
-  [routeTable, "航線對照表估值"],
-  [legacy, "舊版航線估值"],
-]);
-
-export const routes = cities.map((city) => {
-  const [sourceUrl] = routeData[city.id];
-  return {
-    id: city.id,
-    label: city.label,
-    short: city.short,
-    countryCode: city.countryCode,
-    country: countries.find(({ id }) => id === city.countryCode).label,
-    sourceLabel: sourceLabels.get(sourceUrl),
-    sourceUrl,
-  };
-});
+export const routes = cities.map((city) => ({
+  id: city.id,
+  label: city.label,
+  short: city.short,
+  countryCode: city.countryCode,
+  country: countries.find(({ id }) => id === city.countryCode).label,
+  sourceLabel: "華航官方積分試算",
+  sourceUrl: officialCalculator,
+}));
 
 // Keep the full catalog for historical fares and only limit new selections.
 export function routesForCountry(countryCode, savedDestination) {
@@ -316,7 +295,7 @@ export function routesForCountry(countryCode, savedDestination) {
 }
 
 export function oneWayOptions(routeId, preferences) {
-  const row = Object.hasOwn(routeData, routeId) ? routeData[routeId][1] : null;
+  const row = Object.hasOwn(routeData, routeId) ? routeData[routeId] : null;
   if (!row) return [];
   return fareFamilies.flatMap(({ id, label }, i) =>
     row[i] === null || hiddenFamily(id, preferences)
@@ -325,8 +304,13 @@ export function oneWayOptions(routeId, preferences) {
   );
 }
 
-export function automaticOptions(routeId, splitMonths = false, preferences) {
-  const roundTrips = oneWayOptions(routeId, preferences).map((fare) => ({
+export function automaticOptions(
+  routeId,
+  splitMonths = false,
+  preferences,
+  lookup = oneWayOptions,
+) {
+  const roundTrips = lookup(routeId, preferences).map((fare) => ({
     id: fare.id,
     label: fare.label,
     points: fare.points * 2,
@@ -364,8 +348,9 @@ export function mixedOptions(
   splitMonths = false,
   preferences,
   strategy = "mixed",
+  lookup = oneWayOptions,
 ) {
-  const fares = oneWayOptions(routeId, preferences);
+  const fares = lookup(routeId, preferences);
   const choices = (pinned) =>
     legChoices(fares, pinned).filter((fare) =>
       matchesStrategy(fare.id, strategy, pinned),
@@ -410,6 +395,7 @@ export function mixedCatalogOptions(
   inbound = "",
   splitMonths = false,
   strategies = ["mixed", "business", "economy"],
+  lookup = oneWayOptions,
 ) {
   const catalog = new Map();
   for (const hideBusinessExceptD of [false, true]) {
@@ -422,6 +408,7 @@ export function mixedCatalogOptions(
           splitMonths,
           { hideBusinessExceptD, hideEconomyL },
           strategy,
+          lookup,
         );
         for (const option of options) catalog.set(option.label, option);
       }
@@ -436,7 +423,7 @@ export function mixedCatalogOptions(
 // Older automatic catalogs represented each score using the unrestricted
 // strategy. Expand only a complete, recognizable catalog. Custom or pinned
 // quotes keep the options the traveler saved.
-export function additionalStrategyFares(plan) {
+export function additionalStrategyFares(plan, lookup = oneWayOptions) {
   const legs = plan.legSelection;
   if (plan.cabinMode !== "auto" || !legs || (legs.outbound && legs.inbound))
     return [];
@@ -449,9 +436,9 @@ export function additionalStrategyFares(plan) {
   const savedLabels = new Set(
     plan.options.map((o) => chineseFareLabel(o.label)),
   );
-  const old = mixedCatalogOptions(...args, ["mixed"]);
+  const old = mixedCatalogOptions(...args, ["mixed"], lookup);
   if (!old.length || !old.every((o) => savedLabels.has(o.label))) return [];
-  return mixedCatalogOptions(...args, ["business", "economy"]).filter(
+  return mixedCatalogOptions(...args, ["business", "economy"], lookup).filter(
     (o) => !savedLabels.has(o.label),
   );
 }
