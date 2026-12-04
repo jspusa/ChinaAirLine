@@ -1,7 +1,10 @@
 import { rules, tierNames } from "./month-engine.mjs";
-import { forecast, recommendPlanning } from "./total-plan.mjs?v=4";
-import { renderForecastChart } from "./forecast-chart.mjs";
-import { renderBooking } from "./booking-ui.mjs?v=4";
+import { forecast, recommendPlanning } from "./total-plan.mjs?v=5";
+import {
+  formatGoalPercent,
+  renderForecastChart,
+} from "./forecast-chart.mjs?v=5";
+import { renderBooking } from "./booking-ui.mjs?v=5";
 import {
   KEY,
   fresh,
@@ -9,7 +12,7 @@ import {
   save,
   decodeImport,
   recover,
-} from "./planner-storage.mjs?v=4";
+} from "./planner-storage.mjs?v=5";
 import { V1_KEY, V2_KEY } from "./month-storage.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -244,35 +247,78 @@ function ledger(recommendation) {
   }
   showEditor();
 }
-function render() {
-  const recommendation =
-    tab === "planned" ? recommendPlanning(state, now) : null;
-  const selectedOptions = new Map(
-    (recommendation?.picks ?? []).map(({ planId, optionId }) => [
-      planId,
-      optionId,
-    ]),
-  );
-  const suggestedRecords = [];
-  for (const plan of state.plans) {
-    const optionId = selectedOptions.get(plan.id);
-    if (!optionId) continue;
-    const option = plan.options.find((candidate) => candidate.id === optionId);
-    if (option)
-      suggestedRecords.push({
-        kind: "booked",
-        month: plan.month,
-        points: option.points,
-      });
+const contributionLabels = {
+  earned: "已累積",
+  booked: "已訂",
+  planned: "規劃中",
+};
+let projectionCache;
+let viewedMonth;
+function showProgress(row, projection, peakRow, hasData) {
+  const target = projection.target;
+  const total = row?.total ?? 0;
+  $("totalValue").textContent = row ? fmt(total) : "—";
+  $("totalTarget").textContent = target ? fmt(target) : "—";
+  $("progressMonth").textContent =
+    row && hasData
+      ? (row.month === peakRow.month ? "最高預估 · " : "所選月份 · ") +
+        label(row.month)
+      : "";
+  const difference = total - target;
+  const balance =
+    difference > 0
+      ? "超出 " + fmt(difference) + " 分"
+      : difference === 0
+        ? "達標"
+        : "差 " + fmt(-difference) + " 分";
+  $("progressBalance").textContent =
+    hasData && row ? formatGoalPercent(total, target) + " · " + balance : "";
+  const bar = $("totalBar");
+  const scale = Math.max(target || 1, total);
+  const values = [];
+  for (const [kind, name] of Object.entries(contributionLabels)) {
+    const value = row?.[kind] ?? 0;
+    $(kind + "Value").textContent = row ? fmt(value) : "—";
+    bar.querySelector('[data-segment="' + kind + '"]').style.width =
+      (100 * value) / scale + "%";
+    values.push(name + " " + fmt(value) + " 分");
   }
-  const preview = suggestedRecords.length > 0;
-  const hasData = state.records.length > 0 || preview;
-  const p = forecast(
-    preview
-      ? { ...state, records: [...state.records, ...suggestedRecords] }
-      : state,
-    now,
+  bar.setAttribute("aria-valuemax", target || 1);
+  bar.setAttribute("aria-valuenow", Math.min(total, target || 0));
+  bar.setAttribute(
+    "aria-valuetext",
+    row
+      ? values.join("，") +
+          "，合計 " +
+          fmt(total) +
+          " 分，目標 " +
+          fmt(target) +
+          " 分"
+      : "請先設定會籍期間",
   );
+}
+
+function render() {
+  if (projectionCache?.state !== state || projectionCache.now !== now) {
+    const recommendation = state.plans.length
+      ? recommendPlanning(state, now)
+      : null;
+    const projection = forecast(state, now, recommendation?.picks);
+    // If peaks tie, show the one that includes the most future points.
+    const peakRow = projection.trajectory.reduce(
+      (best, row) =>
+        !best ||
+        row.total > best.total ||
+        (row.total === best.total && row.earned < best.earned)
+          ? row
+          : best,
+      null,
+    );
+    projectionCache = { state, now, recommendation, projection, peakRow };
+    viewedMonth = peakRow?.month;
+  }
+  const { projection: p, peakRow, recommendation } = projectionCache;
+  const hasData = state.records.length > 0 || state.plans.length > 0;
   $("tier").value = state.tier;
   $("mode").value = state.mode;
   for (const opt of $("mode").options)
@@ -300,33 +346,28 @@ function render() {
       " → " +
       (goal ? tierNames[goal.targetTier] : "最高卡等");
   $("periodText").textContent = renewal ? "當期會籍" : "滾動 12 個月";
-  $("totalValue").textContent = p.current === null ? "—" : fmt(p.current);
-  $("totalTarget").textContent = p.target === null ? "—" : fmt(p.target);
-  $("totalBar").max = p.target || 1;
-  $("totalBar").value = Math.min(p.current || 0, p.target || 1);
   const issues = {
     unsupported: "請選適用的目標",
     "membership-dates": "請選會籍月份",
     "membership-range": "請核對會籍月份",
     "membership-ended": "本期會籍已到期",
   };
+  $("forecastSummary").hidden = !blocked && !p.reason && !p.earliest;
+  $("forecastBasis").textContent =
+    blocked || p.reason ? "會籍進度" : "預估最早達標";
   $("forecastTitle").textContent = blocked
     ? "資料讀取未完成"
-    : issues[p.reason] ||
-      (!hasData
-        ? "待輸入"
-        : p.current >= p.target
-          ? "已達總分門檻"
-          : p.earliest
-            ? label(p.earliest)
-            : "尚差 " + fmt(Math.max(0, p.target - p.peak)) + " 分");
-  const earliestAhead = p.earliest && p.current < p.target;
-  $("forecastBasis").textContent =
-    (preview ? "採用建議" : "含已訂") + (earliestAhead ? "最快達標" : "預估");
-  $("forecastChart").querySelector("h3").textContent = preview
-    ? "逐月預估（含建議行程）"
-    : "逐月預估";
-  renderForecastChart($("forecastChart"), p, hasData);
+    : issues[p.reason] || (p.earliest ? label(p.earliest) : "");
+  const selectedRow =
+    p.trajectory.find((r) => r.month === viewedMonth) ?? peakRow;
+  showProgress(selectedRow, p, peakRow, hasData);
+  renderForecastChart($("forecastChart"), p, hasData, {
+    selectedMonth: selectedRow?.month,
+    onSelect(row) {
+      viewedMonth = row.month;
+      showProgress(row, p, peakRow, hasData);
+    },
+  });
   $("migrationNotice").hidden = !state.migrationNotice;
   $("migrationText").textContent = state.migrationNotice;
   ledger(recommendation);

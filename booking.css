@@ -32,6 +32,12 @@
   gap: 0.65rem;
   align-items: end;
 }
+.bp-leg-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-top: 0.55rem;
+}
 .bp-field {
   min-width: 0;
   display: grid;
@@ -194,4 +200,10 @@
 .bp-source {
   display: inline-block;
   margin: 0.25rem 0;
+}
+@media (max-width: 480px) {
+  .bp-leg-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.45rem;
+  }
 }

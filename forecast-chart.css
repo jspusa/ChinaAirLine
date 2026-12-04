@@ -6,40 +6,61 @@
   font-variant-numeric: tabular-nums;
 }
 .forecast-chart figcaption,
-.chart-month-detail {
+.chart-month-nav,
+.chart-legend,
+.chart-legend span {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 10px;
+  align-items: center;
 }
 .forecast-chart figcaption {
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 12px;
 }
 .forecast-chart h3 {
+  margin: 0;
   color: var(--ink);
-  font-size: 0.89rem;
+  font-size: 0.95rem;
   font-weight: 650;
 }
-.forecast-chart select {
-  width: auto;
+.chart-month-nav {
+  gap: 3px;
+  font-size: 0.82rem;
+}
+.chart-month-nav button {
+  width: 32px;
   height: 32px;
-  padding: 2px 4px;
-  font-size: 0.8rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 1.15rem;
+  line-height: 1;
 }
-.chart-month-detail output {
-  font-size: 0.78rem;
+.chart-month-nav button:disabled {
+  opacity: 0.38;
+  cursor: default;
 }
-.chart-month-detail output strong {
-  color: var(--blue);
-  font-weight: 680;
+.chart-month-nav [data-chart-month] {
+  min-width: 6.1rem;
+  text-align: center;
+}
+.forecast-chart [data-chart-value] {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.82rem;
+}
+.forecast-chart [data-chart-value] strong {
+  color: var(--ink);
+  font-size: 1.05rem;
 }
 .forecast-chart svg {
   display: block;
   width: 100%;
-  height: 142px;
-  margin-top: 6px;
-  overflow: visible;
-  cursor: crosshair;
+  height: 162px;
+  margin-top: 3px;
+  cursor: pointer;
   touch-action: pan-y;
 }
 .forecast-chart svg text {
@@ -52,43 +73,76 @@
     sans-serif;
 }
 .forecast-chart .chart-grid {
-  stroke: #dde4e5;
+  stroke: #cbd4d6;
 }
-.forecast-chart .chart-line {
-  fill: none;
-  stroke: var(--blue);
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  stroke-width: 2.5;
-}
-.forecast-chart .chart-area {
-  fill: var(--blue);
-  opacity: 0.045;
-}
-.forecast-chart .chart-target {
-  stroke: #637c72;
-  stroke-dasharray: 4 4;
-}
-.forecast-chart .chart-target-label {
-  fill: #4e695e;
-}
-.forecast-chart .chart-guide {
-  stroke: #8da5ac;
+.forecast-chart .chart-midline {
+  stroke: #aab6bc;
+  stroke-opacity: 0.45;
   stroke-dasharray: 2 4;
 }
-.forecast-chart .chart-dot {
-  fill: var(--blue);
+.forecast-chart .chart-target {
+  stroke: #52636b;
+  stroke-width: 1.4;
+  stroke-dasharray: 5 3;
 }
-.forecast-chart .chart-selected {
-  fill: var(--surface);
-  stroke: var(--blue);
-  stroke-width: 2.5;
+.forecast-chart .chart-target-label {
+  fill: #42545b;
+  font-weight: 650;
+}
+.forecast-chart .chart-selection {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.forecast-chart .chart-track {
+  fill: #edf0f0;
+}
+.forecast-chart .chart-earned {
+  fill: var(--earned, #21635b);
+}
+.forecast-chart .chart-booked {
+  fill: var(--booked, #3f79a5);
+}
+.forecast-chart .chart-planned {
+  fill: var(--planned, #b87e35);
+}
+.forecast-chart .chart-hit {
+  fill: #fff;
+  font-size: 10px;
+}
+.chart-legend {
+  gap: 4px 16px;
+  margin-top: 3px;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+}
+.chart-legend span {
+  gap: 4px;
+}
+.chart-legend span::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.chart-legend .earned::before {
+  background: var(--earned, #21635b);
+}
+.chart-legend .booked::before {
+  background: var(--booked, #3f79a5);
+}
+.chart-legend .planned::before {
+  background: var(--planned, #b87e35);
+}
+.chart-legend b {
+  font-weight: 600;
+  color: var(--ink);
 }
 @media (max-width: 480px) {
-  .forecast-chart figcaption {
-    align-items: center;
-  }
   .forecast-chart svg {
-    height: 132px;
+    height: 147px;
+  }
+  .chart-legend {
+    column-gap: 12px;
   }
 }

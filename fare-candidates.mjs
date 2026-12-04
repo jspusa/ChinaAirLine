@@ -1,8 +1,7 @@
 import { cities, fares } from "./fare.mjs";
 
-// Families share a booking-class name in the airline's chart. Individual codes
-// are only needed here to recognize saved selections made by older versions.
-// https://www.china-airlines.com/tw/zh/member/miles/earning/flight
+// Booking codes identify fare families; the class names and labels are shared
+// with older saved forms. https://www.china-airlines.com/tw/zh/member/miles/earning/flight
 export const fareFamilies = [
   ["L", "經濟艙特惠"],
   ["RQHN", "經濟艙基本"],
@@ -14,14 +13,16 @@ export const fareFamilies = [
   ["D", "商務艙基本"],
   ["C", "商務艙標準"],
   ["J", "商務艙靈活"],
-].map(([id, label]) => ({ id, label }));
+].map(([id, name]) => ({ id, name, label: name + " " + [...id].join("/") }));
 
-const oldLabels = new Map();
+const oldLabels = new Map(
+  fareFamilies.map((family) => [family.name, family.label]),
+);
 for (const fare of fares) {
   const family = fareFamilies.find((entry) => entry.id.includes(fare.code));
   if (!family) continue;
   for (const label of [fare.code, fare.label, fare.short])
-    oldLabels.set(label, family.label);
+    oldLabels.set(label, family.name + " " + fare.code);
 }
 const oldGroup = fares.find((fare) => fare.code === "G");
 const groupLabels = new Set([
@@ -45,16 +46,46 @@ export function chineseFareLabel(label) {
   if (isGroupFare(label)) return "已存票種";
   const known = oldLabels.get(label.trim());
   if (known) return known;
-  const segments = label.split(/[／/]/).map((leg) => savedLeg.exec(leg.trim()));
-  if (segments.every((match) => match && oldLabels.has(match[2]))) {
-    const families = segments.map(([, , code]) => oldLabels.get(code));
-    if (families.length === 2 && families[0] === families[1])
-      return families[0];
+  // Older automatic plans can contain multiple families at a single score.
+  const parts = label.split("／").map((part) => part.trim());
+  if (parts.length > 1 && parts.every((part) => oldLabels.has(part)))
+    return parts.map((part) => oldLabels.get(part)).join("／");
+  const segments = label
+    .split(/[／/](?=\s*(?:去程|回程))/)
+    .map((leg) => savedLeg.exec(leg.trim()));
+  if (segments.every((match) => match && oldLabels.has(match[2])))
     return segments
-      .map(([, direction], i) => direction + families[i])
-      .join("／");
-  }
+      .map(([, direction, code]) => direction + oldLabels.get(code))
+      .join("、");
   return label;
+}
+
+// Multiple real quotes may use different codes in the same fare family.
+function compactLabels(labels) {
+  const grouped = new Map();
+  for (const label of labels) {
+    const family = fareFamilies.find((f) => label.startsWith(f.name + " "));
+    const codes = family && label.slice(family.name.length + 1).split("/");
+    if (
+      !codes ||
+      !codes.every((code) => code.length === 1 && family.id.includes(code))
+    ) {
+      grouped.set(label, label);
+      continue;
+    }
+    const combined = grouped.get(family) ?? new Set();
+    for (const code of codes) combined.add(code);
+    grouped.set(family, combined);
+  }
+  return [...grouped]
+    .map(([family, combined]) =>
+      typeof family === "string"
+        ? family
+        : family.name +
+          " " +
+          [...family.id].filter((code) => combined.has(code)).join("/"),
+    )
+    .join("／");
 }
 
 // Keep each original offer intact. A displayed group points to the cheapest
@@ -87,7 +118,7 @@ export function groupOptions(options) {
   }
   return Array.from(groups.values(), (group) => ({
     ...group,
-    label: group.labels.join("／"),
+    label: compactLabels(group.labels),
   })).sort((a, b) => a.points - b.points);
 }
 
@@ -133,24 +164,61 @@ export const routes = cities.map((city) => {
   };
 });
 
-export function automaticOptions(routeId) {
-  const row = routeData[routeId]?.[1];
+export function oneWayOptions(routeId) {
+  const row = Object.hasOwn(routeData, routeId) ? routeData[routeId][1] : null;
   if (!row) return [];
-  const options = fareFamilies.flatMap((family, i) =>
-    row[i] === null
-      ? []
-      : [
-          {
-            id: family.id,
-            label: family.label,
-            points: 2 * row[i],
-            price: null,
-          },
-        ],
+  return fareFamilies.flatMap(({ id, label }, i) =>
+    row[i] === null ? [] : [{ id, label, points: row[i] }],
   );
-  return groupOptions(options).map(({ label, points, price }) => ({
+}
+
+export function automaticOptions(routeId) {
+  const roundTrips = oneWayOptions(routeId).map((fare) => ({
+    id: fare.id,
+    label: fare.label,
+    points: fare.points * 2,
+    price: null,
+  }));
+  return groupOptions(roundTrips).map(({ label, points, price }) => ({
     label,
     points,
     price,
   }));
+}
+
+function legChoices(fares, selection) {
+  if (selection === "") return fares;
+  if (typeof selection !== "string") return [];
+  const id = selection.replaceAll("/", "");
+  const family = fares.find((fare) => fare.id === id);
+  if (family) return [family];
+  if (id.length !== 1) return [];
+  const exact = fares.find((fare) => fare.id.includes(id));
+  return exact ? [{ ...exact, label: oldLabels.get(id) }] : [];
+}
+
+// Rank only equivalent totals, favoring the smallest difference between
+// outgoing and return fare families. Points, never a guessed price, drive
+// the subsequent portfolio recommendation.
+export function mixedOptions(routeId, outbound = "", inbound = "") {
+  const fares = oneWayOptions(routeId);
+  const returnChoices = legChoices(fares, inbound);
+  const rank = new Map(fares.map((fare, i) => [fare.id, i]));
+  const totals = new Map();
+  for (const out of legChoices(fares, outbound)) {
+    for (const back of returnChoices) {
+      const points = out.points + back.points;
+      const difference = Math.abs(rank.get(out.id) - rank.get(back.id));
+      const existing = totals.get(points);
+      if (existing && existing.difference <= difference) continue;
+      const label =
+        out.label === back.label
+          ? out.label
+          : "去程" + out.label + "、回程" + back.label;
+      totals.set(points, { label, points, difference });
+    }
+  }
+  return [...totals.values()]
+    .sort((a, b) => a.points - b.points)
+    .map(({ label, points }) => ({ label, points, price: null }));
 }

@@ -1,5 +1,5 @@
 import { rules } from "./month-engine.mjs";
-import { groupOptions, isGroupFare } from "./fare-candidates.mjs";
+import { groupOptions, isGroupFare } from "./fare-candidates.mjs?v=5";
 
 function index(month) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw Error("請選擇有效月份。");
@@ -34,8 +34,8 @@ function effectiveStart(t, end) {
   return Math.max(t.start ?? -Infinity, t.renew ? -Infinity : end - 11);
 }
 
-/** Month-resolution projection. Bookings enter the projection, never the earned meter. */
-export function forecast(state, nowMonth) {
+/** Each month includes only earned, booked and chosen plan points inside its window. */
+export function forecast(state, nowMonth, picks = []) {
   const t = term(state, nowMonth);
   const result = {
     reason: t.reason,
@@ -49,7 +49,18 @@ export function forecast(state, nowMonth) {
   };
   if (t.reason) return result;
   const earned = new Map(),
-    booked = new Map();
+    booked = new Map(),
+    planned = new Map();
+  const pickedByPlan = new Map(picks.map((p) => [p.planId, p.optionId]));
+  for (const plan of state.plans ?? []) {
+    if (!pickedByPlan.has(plan.id)) continue;
+    const month = index(plan.month);
+    if (month < t.now || month > t.end) continue;
+    const offer = plan.options.find(
+      (option) => option.id === pickedByPlan.get(plan.id),
+    );
+    if (offer) planned.set(month, (planned.get(month) ?? 0) + offer.points);
+  }
   for (const row of state.records) {
     const m = index(row.month);
     const sums =
@@ -61,18 +72,21 @@ export function forecast(state, nowMonth) {
   for (let end = t.now; end <= t.end; end++) {
     const start = effectiveStart(t, end);
     let actual = 0,
-      scheduled = 0;
+      scheduled = 0,
+      proposed = 0;
     for (let m = start; m <= end; m++) {
       actual += earned.get(m) || 0;
       scheduled += booked.get(m) || 0;
+      proposed += planned.get(m) || 0;
     }
-    const total = actual + scheduled;
+    const total = actual + scheduled + proposed;
     const month = monthAt(end);
     result.trajectory.push({
       month,
       total,
       earned: actual,
       booked: scheduled,
+      planned: proposed,
       qualified: total >= result.target,
     });
     if (end === t.now) result.current = actual;

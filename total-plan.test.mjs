@@ -47,6 +47,36 @@ test("calendar-month totals exclude last December, stale booked, and future actu
   assert.equal(f.trajectory.at(-1).total, 0);
   assert.equal(f.trajectory.length, 13);
 });
+test("earned, booked and one recommended fare per plan share one rolling window", () => {
+  const s = state(
+    [
+      record("2026-01", 150),
+      record(now, 170),
+      record("2027-01", 120, "booked"),
+    ],
+    [
+      trip("trip", "2027-02", true, quote("a", 40, 100), quote("b", 75, 120)),
+      trip("other", "2027-01", false, quote("unused", 99, 550)),
+    ],
+  );
+  const chosen = [{ planId: "trip", optionId: "b" }];
+  const projection = forecast(s, now, chosen);
+  const amounts = (row) => [row.earned, row.booked, row.planned, row.total];
+  assert.deepEqual(projection.trajectory.slice(0, 3).map(amounts), [
+    [320, 0, 0, 320],
+    [170, 120, 0, 290],
+    [170, 120, 75, 365],
+  ]);
+  assert.equal(projection.earliest, "2027-02");
+  assert.equal(projection.peakMonth, "2027-02");
+  assert.equal(forecast(s, now).trajectory[2].total, 290);
+  s.plans = [];
+  s.records.push(record("2027-02", 75, "booked"));
+  assert.deepEqual(
+    amounts(forecast(s, now, chosen).trajectory[2]),
+    [170, 195, 0, 365],
+  );
+});
 test("projection respects renewal month bounds and keeps full current term earnings", () => {
   const s = state(
     [

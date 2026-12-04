@@ -6,12 +6,14 @@ import {
   fareFamilies,
   groupOptions,
   isGroupFare,
+  oneWayOptions,
+  mixedOptions,
   routes,
 } from "./fare-candidates.mjs";
 import { fares } from "./fare.mjs";
 import { recommendPlanning } from "./total-plan.mjs";
 
-test("undecided routes offer distinct roundtrip point totals with Chinese cabin names", () => {
+test("undecided routes offer distinct roundtrip point totals with Chinese cabin names and booking codes", () => {
   assert.ok(!fareFamilies.some((f) => f.id === "G"));
   assert.deepEqual(automaticOptions("unknown"), []);
   for (const { id, label, sourceLabel, sourceUrl } of routes) {
@@ -22,23 +24,110 @@ test("undecided routes offer distinct roundtrip point totals with Chinese cabin 
       [...new Set(offers.map((o) => o.points))].sort((a, b) => a - b),
     );
     assert.ok(
-      offers.every((o) => !/[A-Za-z]|團體/.test(o.label) && o.price === null),
+      offers.every(
+        (o) =>
+          !/[a-z]|團體/.test(o.label) &&
+          /[A-Z]/.test(o.label) &&
+          o.price === null,
+      ),
     );
   }
   assert.deepEqual(
     automaticOptions("NRT").find((o) => o.points === 48),
     {
-      label: "經濟艙靈活／豪華經濟艙基本",
+      label: "經濟艙靈活 Y/B/M／豪華經濟艙基本 E",
       points: 48,
       price: null,
     },
   );
   assert.equal(
-    automaticOptions("FRA").find((o) => o.label === "商務艙標準").points,
+    automaticOptions("FRA").find((o) => o.label === "商務艙標準 C").points,
     250,
   );
   assert.ok(
     automaticOptions("SIN").every((o) => !o.label.includes("豪華經濟艙")),
+  );
+});
+
+test("one-way candidates expose only a route's applicable fares and keep the requested direction and code", () => {
+  assert.deepEqual(
+    oneWayOptions("YVR").find((f) => f.id === "UW"),
+    {
+      id: "UW",
+      label: "豪華經濟艙靈活 U/W",
+      points: 100,
+    },
+  );
+  assert.deepEqual(mixedOptions("YVR", "A", "UW"), [
+    {
+      label: "去程豪華經濟艙標準 A、回程豪華經濟艙靈活 U/W",
+      points: 190,
+      price: null,
+    },
+  ]);
+  assert.deepEqual(mixedOptions("YVR", "U", "A"), [
+    {
+      label: "去程豪華經濟艙靈活 U、回程豪華經濟艙標準 A",
+      points: 190,
+      price: null,
+    },
+  ]);
+  assert.equal(
+    mixedOptions("YVR", "R", "Q")[0].label,
+    "去程經濟艙基本 R、回程經濟艙基本 Q",
+  );
+  assert.deepEqual(mixedOptions("SIN", "A", ""), []);
+  assert.deepEqual(mixedOptions("YVR", "", "G"), []);
+  assert.deepEqual(mixedOptions("unknown"), []);
+});
+
+test("mixed cabins cover all unique achievable scores with a concise, feasible ticket at each score", () => {
+  for (const { id } of routes) {
+    const fares = oneWayOptions(id);
+    const pairs = fares.flatMap((out) =>
+      fares.map((back) => ({
+        out,
+        back,
+        points: out.points + back.points,
+        label:
+          out.id === back.id
+            ? out.label
+            : "去程" + out.label + "、回程" + back.label,
+      })),
+    );
+    for (const [out, back] of [
+      ["", ""],
+      [fares[0].id, ""],
+      ["", fares.at(-1).id],
+    ]) {
+      const candidates = pairs.filter(
+        (pair) =>
+          (!out || out === pair.out.id) && (!back || back === pair.back.id),
+      );
+      const options = mixedOptions(id, out, back);
+      assert.deepEqual(
+        options.map((option) => option.points),
+        [...new Set(candidates.map((pair) => pair.points))].sort(
+          (a, b) => a - b,
+        ),
+      );
+      assert.ok(
+        options.every((option) =>
+          candidates.some(
+            (pair) =>
+              pair.points === option.points && pair.label === option.label,
+          ),
+        ),
+      );
+    }
+  }
+  assert.equal(
+    mixedOptions("YVR").find((o) => o.points === 190).label,
+    mixedOptions("YVR", "A", "UW")[0].label,
+  );
+  assert.equal(
+    chineseFareLabel("經濟艙靈活／豪華經濟艙基本"),
+    "經濟艙靈活 Y/B/M／豪華經濟艙基本 E",
   );
 });
 
@@ -55,19 +144,22 @@ test("distinct old codes and classes collapse by score, keeping the lowest actua
     fare("unknown", "B", 48, null),
     fare("group", "G", 10, 1),
   ];
-  assert.equal(chineseFareLabel(options[0].label), "經濟艙靈活");
+  assert.equal(chineseFareLabel(options[0].label), "經濟艙靈活 M");
   assert.equal(chineseFareLabel("我找到的優惠票"), "我找到的優惠票");
   assert.ok(isGroupFare(options[3].label));
   assert.ok(isGroupFare("去程 R／回程 G"));
   assert.equal(
     chineseFareLabel("去程 A／回程 U"),
-    "去程豪華經濟艙標準／回程豪華經濟艙靈活",
+    "去程豪華經濟艙標準 A、回程豪華經濟艙靈活 U",
   );
-  assert.equal(chineseFareLabel("去程 R／回程 Q"), "經濟艙基本");
+  assert.equal(
+    chineseFareLabel("去程 R／回程 Q"),
+    "去程經濟艙基本 R、回程經濟艙基本 Q",
+  );
   const groups = groupOptions(options);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].id, "lowest");
-  assert.equal(groups[0].label, "經濟艙靈活／豪華經濟艙基本");
+  assert.equal(groups[0].label, "經濟艙靈活 B/M／豪華經濟艙基本 E");
   assert.equal(groups[0].price, 0);
   assert.deepEqual(groups[0].ids, ["lowest", "higher", "unknown"]);
   assert.equal(options.length, 4);
@@ -110,6 +202,22 @@ test("no-price plans select the smallest sufficient fares, and never present a s
     recommendPlanning(input(0, [trip]), now).picks[0].optionId,
     "fare86",
   );
+});
+
+test("the planner recommends a mixed cabin pair when it closes a smaller gap", () => {
+  const candidates = mixedOptions("YVR").map((option) => ({
+    ...option,
+    id: "pair-" + option.points,
+  }));
+  const trip = plan("yvr", "2027-02", true, ...candidates);
+  const choice = recommendPlanning(input(170, [trip]), now);
+  assert.equal(choice.earliest, "2027-02");
+  assert.deepEqual(choice.picks, [{ planId: "yvr", optionId: "pair-190" }]);
+  assert.equal(
+    candidates.find((fare) => fare.id === choice.picks[0].optionId).label,
+    "去程豪華經濟艙標準 A、回程豪華經濟艙靈活 U/W",
+  );
+  assert.ok(!automaticOptions("YVR").some((o) => o.points === 190));
 });
 
 test("required, optional, and expired points are considered together", () => {

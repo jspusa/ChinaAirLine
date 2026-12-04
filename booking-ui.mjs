@@ -4,8 +4,10 @@ import {
   fareFamilies,
   groupOptions,
   isGroupFare,
+  mixedOptions,
+  oneWayOptions,
   routes,
-} from "./fare-candidates.mjs";
+} from "./fare-candidates.mjs?v=5";
 
 const sessions = new WeakMap();
 const number = (value) => value.toLocaleString("zh-TW");
@@ -74,30 +76,100 @@ function offerDraft(offer = {}) {
 }
 
 function draftFrom(plan, now) {
-  const mode = plan?.cabinMode ?? (plan ? "manual" : "auto");
+  const cabinMode = plan?.cabinMode ?? (plan ? "manual" : "auto");
   const options = plan?.options.map(offerDraft) ?? [];
-  const auto = new Map();
-  if (plan?.destination && mode === "auto") auto.set(plan.destination, options);
-  return {
+  const legSelection = plan?.legSelection ?? { outbound: "", inbound: "" };
+  const draft = {
     id: plan?.id ?? crypto.randomUUID(),
     month: plan?.month ?? now,
     name: plan?.name ?? "",
     required: plan?.required ?? true,
     destination: plan?.destination ?? "",
-    cabinMode: mode,
-    manual: mode === "manual" ? options : [],
-    auto,
+    mode:
+      cabinMode === "auto" && plan && !plan.legSelection ? "same" : cabinMode,
+    legsByRoute: new Map(),
+    manual: cabinMode === "manual" ? options : [],
+    auto: new Map(),
+    retained: new Set(options.map((offer) => offer.id)),
   };
+  if (plan?.destination && cabinMode === "auto") {
+    draft.legsByRoute.set(plan.destination, { ...legSelection });
+    const selection = draft.mode === "same" ? null : legSelection;
+    draft.auto.set(scopeKey(plan.destination, selection), {
+      destination: plan.destination,
+      selection,
+      options,
+    });
+  }
+  return draft;
+}
+
+function legSelection(draft) {
+  if (!draft.legsByRoute.has(draft.destination)) {
+    draft.legsByRoute.set(draft.destination, { outbound: "", inbound: "" });
+  }
+  return draft.legsByRoute.get(draft.destination);
+}
+
+function scopeKey(destination, selection) {
+  return JSON.stringify([destination, selection?.outbound, selection?.inbound]);
+}
+
+function includesSelection(wider, narrower) {
+  if (!wider)
+    return (
+      !narrower || (narrower.outbound && narrower.outbound === narrower.inbound)
+    );
+  if (!narrower) return !wider.outbound && !wider.inbound;
+  return ["outbound", "inbound"].every((leg) => {
+    const accepted = wider[leg],
+      chosen = narrower[leg];
+    return (
+      !accepted ||
+      (chosen && [...chosen].every((code) => accepted.includes(code)))
+    );
+  });
 }
 
 function autoDrafts(draft) {
-  if (!draft.auto.has(draft.destination)) {
-    draft.auto.set(
-      draft.destination,
-      automaticOptions(draft.destination).map(offerDraft),
+  const destination = draft.destination;
+  const selection = draft.mode === "same" ? null : { ...legSelection(draft) };
+  const key = scopeKey(destination, selection);
+  const related = [...draft.auto.values()].filter(
+    (scope) => scope.destination === destination,
+  );
+  let scope = draft.auto.get(key);
+  if (!scope) {
+    const known = new Map(
+      related.flatMap(({ options }) =>
+        options.map((offer) => [chineseFareLabel(offer.label), offer]),
+      ),
     );
+    const catalog = selection
+      ? mixedOptions(destination, selection.outbound, selection.inbound)
+      : automaticOptions(destination);
+    scope = {
+      destination,
+      selection,
+      options: catalog.map(
+        (offer) => known.get(offer.label) ?? offerDraft(offer),
+      ),
+    };
+    draft.auto.set(key, scope);
   }
-  return draft.auto.get(draft.destination);
+  // A broader search can choose another example at the same score. Retain
+  // previously saved or edited quotes with their original itinerary and ID.
+  const present = new Set(scope.options.map((o) => o.id));
+  for (const other of related) {
+    if (other === scope || !includesSelection(selection, other.selection))
+      continue;
+    for (const offer of other.options) {
+      if (!draft.retained.has(offer.id) || present.has(offer.id)) continue;
+      scope.options.push(offer);
+      present.add(offer.id);
+    }
+  }
+  return scope.options;
 }
 
 function advice(rec, plans) {
@@ -137,19 +209,22 @@ function optionalQuotes(options, draft, route) {
   const tbody = table.createTBody();
   for (const option of options) {
     const row = tbody.insertRow();
-    row.insertCell().textContent = option.label;
+    const label = chineseFareLabel(option.label);
+    row.insertCell().textContent = label;
     const points = input(null, "number", option.points, (v) => {
       option.points = v;
+      draft.retained.add(option.id);
     });
     points.className = "offerPoints";
     points.required = true;
-    points.setAttribute("aria-label", option.label + " 來回積分");
+    points.setAttribute("aria-label", label + " 來回積分");
     const price = input(null, "number", option.price, (v) => {
       option.price = v;
+      draft.retained.add(option.id);
     });
     price.className = "offerPrice";
     price.placeholder = "選填";
-    price.setAttribute("aria-label", option.label + " 來回含稅票價");
+    price.setAttribute("aria-label", label + " 來回含稅票價");
     row.insertCell().append(points);
     row.insertCell().append(price);
   }
@@ -167,7 +242,7 @@ function optionalQuotes(options, draft, route) {
 function manualEditor(draft, redraw) {
   const section = node("div", "bp-manual");
   const familyChoices = fareFamilies.map((f) => ({ id: f.id, label: f.label }));
-  const custom = { id: "custom", label: "自訂艙等／去回程不同" };
+  const custom = { id: "custom", label: "自訂票種" };
   if (!draft.manual.length) {
     const business = familyChoices.find((f) => /商務艙.*基本/.test(f.label));
     draft.manual.push(
@@ -182,7 +257,14 @@ function manualEditor(draft, redraw) {
     const label = isGroupFare(offer.label)
       ? "已存票種"
       : chineseFareLabel(offer.label);
-    const selected = familyChoices.find((f) => f.label === label);
+    const exactFamily = fareFamilies.find((f) =>
+      [...f.id].some((code) => label === f.name + " " + code),
+    );
+    const choices = [...familyChoices];
+    if (exactFamily && label !== exactFamily.label) {
+      choices.push({ id: "saved", label });
+    }
+    const selected = choices.find((f) => f.label === label);
     const customInput = input(null, "text", selected ? "" : label, (v) => {
       offer.label = v.trim();
     });
@@ -193,10 +275,10 @@ function manualEditor(draft, redraw) {
     customInput.required = !selected;
     const fareSelect = select(
       null,
-      [...familyChoices, custom],
+      [...choices, custom],
       selected?.id ?? "custom",
       (id) => {
-        const family = familyChoices.find((f) => f.id === id);
+        const family = choices.find((f) => f.id === id);
         offer.label = family?.label ?? customInput.value.trim();
         customField.hidden = !!family;
         customInput.required = !family;
@@ -259,18 +341,19 @@ function planForm(draft, redraw, onSubmit, onCancel) {
   const mode = select(
     "planCabinMode",
     [
-      { id: "auto", label: "艙等未定，請幫我推薦" },
+      { id: "auto", label: "去回程分開選" },
+      { id: "same", label: "來回同艙" },
       { id: "manual", label: "自行輸入票種" },
     ],
-    draft.cabinMode,
+    draft.mode,
     (v) => {
-      draft.cabinMode = v;
+      draft.mode = v;
       redraw("planCabinMode");
     },
   );
   fields.append(field("月份", month));
   let offers;
-  if (draft.cabinMode === "auto") {
+  if (draft.mode !== "manual") {
     const dest = select(
       "planDestination",
       [{ id: "", label: "選擇目的地" }, ...routes],
@@ -292,15 +375,53 @@ function planForm(draft, redraw, onSubmit, onCancel) {
     fields.append(field("行程名稱", name));
     offers = draft.manual;
   }
-  fields.append(field("艙等", mode));
+  fields.append(field("艙等規劃", mode));
   form.append(fields);
-  if (draft.cabinMode === "auto" && draft.destination) {
+  if (draft.mode !== "manual" && draft.destination) {
     const route = routes.find((r) => r.id === draft.destination);
-    const hint = node("p", "hint bp-estimate", "台北直飛、來回同艙估算");
+    if (draft.mode === "auto") {
+      const legs = legSelection(draft);
+      const choices = oneWayOptions(draft.destination);
+      const fields = node("div", "bp-leg-fields");
+      for (const [key, caption, id] of [
+        ["outbound", "去程艙等", "planOutbound"],
+        ["inbound", "回程艙等", "planInbound"],
+      ]) {
+        const current = legs[key];
+        const options = [{ id: "", label: "艙等未定" }, ...choices];
+        // An imported plan may pin one particular code within a fare family.
+        if (current && !choices.some((f) => f.id === current)) {
+          const family = fareFamilies.find((f) => f.id.includes(current));
+          if (family)
+            options.push({
+              id: current,
+              label:
+                family.id === current
+                  ? family.label
+                  : chineseFareLabel(current),
+            });
+        }
+        const selected = choices.find(
+          (f) => f.id === current || (current && f.id.includes(current)),
+        );
+        const control = select(id, options, current, (value) => {
+          legs[key] = value;
+          redraw(id);
+        });
+        fields.append(
+          field(
+            caption + (selected ? " · " + number(selected.points) + " 分" : ""),
+            control,
+          ),
+        );
+      }
+      form.append(fields);
+    }
+    const hint = node("p", "hint bp-estimate", "來回積分計入所選月份");
     if (route) hint.append(" · " + route.sourceLabel);
     form.append(hint, optionalQuotes(offers, draft, route));
   }
-  if (draft.cabinMode === "manual") form.append(manualEditor(draft, redraw));
+  if (draft.mode === "manual") form.append(manualEditor(draft, redraw));
   const footer = node("div", "bp-form-footer");
   const actions = node("div", "bp-actions");
   const save = node("button", "primary", "儲存規劃");
@@ -389,7 +510,11 @@ function planCard(plan, recommendation, alternate, edit, remove, book) {
       : null;
   const status = [
     monthText(plan.month),
-    plan.cabinMode === "auto" ? "艙等未定" : "",
+    plan.cabinMode === "auto"
+      ? plan.legSelection?.outbound || plan.legSelection?.inbound
+        ? "去回程分開選"
+        : "艙等未定"
+      : "",
     route?.sourceLabel === "舊版航線估值" ? route.sourceLabel : "",
     plan.required ? "" : "可跳過",
   ].filter(Boolean);
@@ -476,7 +601,7 @@ function drawSession(root, session) {
             error("這筆規劃已在其他分頁修改，請取消後重新編輯。");
             return;
           }
-          const auto = draft.cabinMode === "auto";
+          const auto = draft.mode !== "manual";
           if (!offers.length) {
             error("請選擇有積分參考的目的地，或自行輸入票種。");
             return;
@@ -484,7 +609,7 @@ function drawSession(root, session) {
           const plan = {
             id: draft.id,
             month: draft.month,
-            cabinMode: draft.cabinMode,
+            cabinMode: auto ? "auto" : "manual",
             name:
               (auto
                 ? routes.find((r) => r.id === draft.destination)?.label
@@ -497,7 +622,11 @@ function drawSession(root, session) {
               price: o.price === "" ? null : Number(o.price),
             })),
           };
-          if (auto) plan.destination = draft.destination;
+          if (auto) {
+            plan.destination = draft.destination;
+            if (draft.mode === "auto")
+              plan.legSelection = { ...legSelection(draft) };
+          }
           const original = session.original;
           close();
           try {

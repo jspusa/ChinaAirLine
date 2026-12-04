@@ -6,6 +6,8 @@ import {
   V2_KEY,
 } from "./month-storage.mjs";
 
+import { fareFamilies } from "./fare-candidates.mjs?v=5";
+
 export const KEY = "ci-flight-journal.v3";
 const tiers = new Set(["dynasty", "gold", "emerald", "paragon"]);
 const modes = new Set(["upgrade", "renew"]);
@@ -61,6 +63,27 @@ function uniqueId(value, seen) {
   seen.add(value);
   return value;
 }
+function readLegSelection(plan) {
+  if (plan.legSelection === undefined) return undefined;
+  const selection = plan.legSelection;
+  const parsed = {};
+  if (plan.cabinMode !== "auto" || !selection || typeof selection !== "object")
+    fail("去回程艙等設定有誤。");
+  for (const leg of ["outbound", "inbound"]) {
+    const code = selection[leg];
+    if (typeof code !== "string") fail("去回程艙等設定有誤。");
+    const id = code.replaceAll("/", "");
+    if (
+      code !== "" &&
+      !fareFamilies.some(
+        (fare) => fare.id === id || (id.length === 1 && fare.id.includes(id)),
+      )
+    )
+      fail("請選擇有效的去回程艙等代號。");
+    parsed[leg] = id;
+  }
+  return parsed;
+}
 function validate(data) {
   if (
     !data ||
@@ -112,6 +135,7 @@ function validate(data) {
       fail("規劃的艙等設定有誤。");
     if (plan.destination !== undefined || plan.cabinMode === "auto")
       name(plan.destination, "目的地");
+    const legSelection = readLegSelection(plan);
     const id = uniqueId(plan.id, ids);
     let maxPoints = 0,
       maxCost = 0;
@@ -135,6 +159,7 @@ function validate(data) {
       month: plan.month,
       name: name(plan.name, "行程名稱"),
       ...(plan.cabinMode === undefined ? {} : { cabinMode: plan.cabinMode }),
+      ...(legSelection === undefined ? {} : { legSelection }),
       ...(plan.destination === undefined
         ? {}
         : { destination: plan.destination }),

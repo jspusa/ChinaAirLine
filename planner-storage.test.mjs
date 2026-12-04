@@ -173,6 +173,33 @@ test("undecided cabins keep their route and comparison choices on reload and imp
   );
   assert.deepEqual(decodeImport({ ...state, plans: [source] }).plans, [source]);
 });
+test("per-leg choices and saved quotes survive editing, export and upgrade from same-cabin plans", () => {
+  const source = { ...onePlan(), destination: "YVR", cabinMode: "auto" };
+  const state = fresh();
+  const local = store();
+  for (const selection of [
+    undefined,
+    { outbound: "", inbound: "" },
+    { outbound: "A", inbound: "UW" },
+  ]) {
+    const plan = selection ? { ...source, legSelection: selection } : source;
+    state.plans = [plan];
+    save(local, state);
+    assert.deepEqual(load(local).plans, [plan]);
+    assert.deepEqual(decodeImport(JSON.stringify(state)).plans, [plan]);
+  }
+  for (const legSelection of [
+    null,
+    {},
+    { outbound: "G", inbound: "A" },
+    { outbound: 99, inbound: "" },
+  ]) {
+    assert.throws(
+      () => decodeImport({ ...state, plans: [{ ...source, legSelection }] }),
+      /艙等/,
+    );
+  }
+});
 test("recovery preserves exact source bytes, earlier recovery versions and untouched lower versions", () => {
   const raw = "bad \n v3",
     backup = "previous",

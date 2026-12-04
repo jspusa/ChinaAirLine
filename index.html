@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#fafaf8" />
     <title>華航積分手帳｜晉級、續卡與訂票比較</title>
-    <link rel="stylesheet" href="./points.css?v=4" />
-    <link rel="stylesheet" href="./booking.css?v=4" />
-    <link rel="stylesheet" href="./forecast-chart.css" />
+    <link rel="stylesheet" href="./points.css?v=5" />
+    <link rel="stylesheet" href="./booking.css?v=5" />
+    <link rel="stylesheet" href="./forecast-chart.css?v=5" />
   </head>
   <body>
     <header class="mast">
@@ -64,6 +64,44 @@
           >華航會籍規則 ↗</a
         >
       </details>
+
+      <section class="progress-panel" aria-label="目標積分進度">
+        <div class="progress-overview">
+          <div class="goal-line">
+            <h2 id="goalTitle">積分進度</h2>
+            <span id="periodText"></span>
+          </div>
+          <span id="progressMonth"></span>
+        </div>
+        <div class="progress-score">
+          <span
+            ><strong id="totalValue">0</strong>
+            <span class="progress-target"
+              >／ <span id="totalTarget">1,400</span> 分</span
+            ></span
+          >
+          <span id="progressBalance"></span>
+        </div>
+        <div
+          id="totalBar"
+          role="progressbar"
+          aria-label="三類積分合計"
+          aria-valuemin="0"
+        >
+          <span class="segment earned" data-segment="earned"></span>
+          <span class="segment booked" data-segment="booked"></span>
+          <span class="segment planned" data-segment="planned"></span>
+        </div>
+        <div class="progress-legend" aria-label="該月有效積分">
+          <span class="earned">已累積 <b id="earnedValue">0</b></span>
+          <span class="booked">已訂 <b id="bookedValue">0</b></span>
+          <span class="planned">規劃中 <b id="plannedValue">0</b></span>
+        </div>
+        <p class="forecast-line" id="forecastSummary">
+          <span id="forecastBasis">預估最早達標</span
+          ><output id="forecastTitle"></output>
+        </p>
+      </section>
 
       <section class="ledger" aria-label="每月積分與訂票計畫">
         <div class="tabs" role="group" aria-label="選擇積分類別">
@@ -137,44 +175,29 @@
         <div id="bookingRoot" hidden></div>
       </section>
 
-      <section class="progress-panel" aria-label="總積分進度">
-        <div class="progress-overview">
-          <div class="goal-line">
-            <h2 id="goalTitle">積分進度</h2>
-            <span id="periodText"></span>
+      <figure id="forecastChart" class="forecast-chart" hidden>
+        <figcaption>
+          <h3>逐月目標進度</h3>
+          <div class="chart-month-nav" role="group" aria-label="選擇預估月份">
+            <button type="button" data-chart-prev aria-label="上個月">‹</button>
+            <span data-chart-month></span>
+            <button type="button" data-chart-next aria-label="下個月">›</button>
           </div>
-          <div class="progress-state">
-            <span>已入帳</span> <strong id="totalValue">0</strong
-            ><span class="slash"> / </span
-            ><span id="totalTarget">1,400</span> 分
-          </div>
+        </figcaption>
+        <output data-chart-value aria-live="polite"></output>
+        <svg
+          data-chart-plot
+          role="slider"
+          aria-label="逐月目標達成率，選擇月份"
+          aria-valuemin="1"
+          tabindex="0"
+        ></svg>
+        <div class="chart-legend" aria-label="所選月份積分">
+          <span class="earned">已累積 <b data-chart-count="earned"></b></span>
+          <span class="booked">已訂 <b data-chart-count="booked"></b></span>
+          <span class="planned">規劃中 <b data-chart-count="planned"></b></span>
         </div>
-        <progress
-          id="totalBar"
-          aria-label="總積分進度"
-          value="0"
-          max="1400"
-        ></progress>
-        <div class="forecast-line">
-          <span id="forecastBasis">含已訂預估</span><output id="forecastTitle">待輸入積分</output>
-        </div>
-        <figure id="forecastChart" class="forecast-chart" hidden>
-          <figcaption>
-            <h3>逐月預估</h3>
-            <div class="chart-month-detail">
-              <select data-chart-month aria-label="查看預估月份"></select>
-              <output data-chart-value aria-live="polite"></output>
-            </div>
-          </figcaption>
-          <svg
-            data-chart-plot
-            role="slider"
-            aria-label="逐月預估積分折線圖"
-            aria-valuemin="1"
-            tabindex="0"
-          ></svg>
-        </figure>
-      </section>
+      </figure>
       <div class="notice migration" id="migrationNotice" hidden>
         <p id="migrationText"></p>
         <button type="button" class="subtle" id="dismissMigration">
@@ -197,6 +220,6 @@
       </details>
     </main>
     <noscript>請開啟 JavaScript 以記錄積分及比較訂票選項。</noscript>
-    <script type="module" src="./points-app.mjs?v=4"></script>
+    <script type="module" src="./points-app.mjs?v=5"></script>
   </body>
 </html>
