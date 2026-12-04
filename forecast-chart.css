@@ -71,25 +71,22 @@
   fill: #47576a;
   font-weight: 680;
 }
-.forecast-chart .chart-trend {
-  fill: none;
-  stroke: var(--blue);
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  stroke-width: 2.7;
+.forecast-chart .chart-stack {
+  clip-path: inset(0 round 2px) fill-box;
 }
-.forecast-chart .chart-point {
-  fill: var(--blue);
+.forecast-chart .chart-earned {
+  fill: var(--earned);
 }
-.forecast-chart .chart-guide {
-  stroke: var(--blue);
-  stroke-opacity: 0.3;
-  stroke-dasharray: 2 3;
+.forecast-chart .chart-booked {
+  fill: var(--booked);
 }
-.forecast-chart .chart-marker {
-  fill: var(--surface);
-  stroke: var(--blue);
-  stroke-width: 2.6;
+.forecast-chart .chart-planned {
+  fill: var(--planned);
+}
+.forecast-chart .chart-cursor {
+  fill: var(--blue-soft);
+  stroke: var(--ink);
+  stroke-width: 1.2;
 }
 @media (max-width: 680px) {
   .forecast-chart svg {

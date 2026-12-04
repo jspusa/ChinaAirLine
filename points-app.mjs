@@ -4,7 +4,7 @@ import { forecast, recommendPlanning } from "./total-plan.mjs?v=11";
 import {
   formatGoalPercent,
   renderForecastChart,
-} from "./forecast-chart.mjs?v=12";
+} from "./forecast-chart.mjs?v=13";
 import { renderBooking } from "./booking-ui.mjs?v=12";
 import {
   KEY,

@@ -21,9 +21,8 @@ function shape(tag, attributes, content) {
 
 function positionCursor(chart) {
   if (!chart.cursor) return;
-  const { x, y } = chart.positions[chart.selected];
+  const x = chart.left + (chart.selected + 0.5) * chart.step;
   chart.cursor.style.transform = "translateX(" + x + "px)";
-  chart.marker.setAttribute("cy", y);
 }
 
 function draw(chart) {
@@ -41,12 +40,10 @@ function draw(chart) {
   const last = series.length - 1;
   const max = Math.max(target, ...series.map((row) => row.total));
   const y = (points) => bottom - (points / max) * (bottom - top);
-  const step = (right - left) / Math.max(last, 1);
-  const positions = series.map((row, i) => ({
-    x: last ? left + i * step : (left + right) / 2,
-    y: y(row.total),
-  }));
-  chart.positions = positions;
+  const step = (right - left) / series.length;
+  const center = (index) => left + (index + 0.5) * step;
+  const barWidth = Math.min(28, step * 0.66);
+  chart.left = left;
   chart.step = step;
 
   const scene = document.createDocumentFragment();
@@ -57,7 +54,6 @@ function draw(chart) {
   const goalY = y(target);
   scene.append(
     line(left, bottom, right, bottom, "chart-grid"),
-    line(left, goalY, right, goalY, "chart-target"),
     text(left - 6, goalY + 4, goalLabel, "end", "chart-target-label"),
   );
   if (bottom - goalY > 16)
@@ -81,7 +77,7 @@ function draw(chart) {
           : "middle";
     scene.append(
       text(
-        positions[i].x,
+        anchor === "start" ? left : anchor === "end" ? right : center(i),
         height - 4,
         edge ? year + "/" + month : Number(month) + "月",
         anchor,
@@ -92,23 +88,41 @@ function draw(chart) {
 
   chart.cursor = null;
   if (chart.hasRecords) {
-    const points = positions.map(({ x, y }) => x + "," + y).join(" ");
-    scene.append(shape("polyline", { points, class: "chart-trend" }));
-    for (const point of positions) {
-      scene.append(
-        shape("circle", {
-          cx: point.x,
-          cy: point.y,
-          r: 2.25,
-          class: "chart-point",
-        }),
-      );
-    }
-    chart.cursor = shape("g", { class: "chart-cursor" });
-    chart.marker = shape("circle", { cx: 0, r: 4.5, class: "chart-marker" });
-    chart.cursor.append(line(0, top, 0, bottom, "chart-guide"), chart.marker);
+    chart.cursor = shape("rect", {
+      class: "chart-cursor",
+      x: -barWidth / 2 - 2,
+      y: top - 2,
+      width: barWidth + 4,
+      height: bottom - top + 4,
+      rx: 3,
+    });
     positionCursor(chart);
     scene.append(chart.cursor);
+    for (const [index, row] of series.entries()) {
+      const stack = shape("g", {
+        class: "chart-stack",
+        "data-month": row.month,
+      });
+      const x = center(index) - barWidth / 2;
+      let sum = 0;
+      for (const [kind] of parts) {
+        const value = row[kind];
+        if (!(value > 0)) continue;
+        const baseY = y(sum);
+        sum += value;
+        const topY = y(sum);
+        stack.append(
+          shape("rect", {
+            class: "chart-" + kind,
+            x,
+            y: topY,
+            width: barWidth,
+            height: baseY - topY,
+          }),
+        );
+      }
+      scene.append(stack);
+    }
   } else {
     scene.append(
       text(
@@ -120,6 +134,7 @@ function draw(chart) {
       ),
     );
   }
+  scene.append(line(left, goalY, right, goalY, "chart-target"));
   plot.setAttribute("viewBox", "0 0 " + width + " " + height);
   plot.replaceChildren(scene);
 }
@@ -183,9 +198,9 @@ function setup(root) {
   chart.previous.onclick = () => choose(chart.selected - 1);
   chart.next.onclick = () => choose(chart.selected + 1);
   chart.plot.onclick = (event) => {
-    if (!chart.positions?.length) return;
+    if (!chart.step) return;
     const x = event.clientX - chart.plot.getBoundingClientRect().left;
-    choose(Math.round((x - chart.positions[0].x) / chart.step));
+    choose(Math.floor((x - chart.left) / chart.step));
   };
   chart.plot.onkeydown = (event) => {
     const keyIndex = {
