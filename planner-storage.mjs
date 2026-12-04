@@ -11,7 +11,7 @@ import {
   additionalStrategyFares,
   defaultFarePreferences,
   fareFamilies,
-} from "./fare-candidates.mjs?v=8";
+} from "./fare-candidates.mjs?v=9";
 
 export const KEY = "ci-flight-journal.v3";
 const tiers = new Set(["dynasty", "gold", "emerald", "paragon"]);

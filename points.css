@@ -394,27 +394,45 @@ a {
     minmax(112px, 1fr) minmax(130px, 1.5fr) minmax(68px, 0.8fr)
     auto;
 }
-.booked-record {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 6px 9px;
-  border-block-end: 1px solid var(--line);
-  font-size: 0.84rem;
-}
-.booked-name {
-  flex: 1;
-  min-width: 0;
+.trip-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(1.125rem, 1.025rem + 0.35vw, 1.32rem);
+  font-weight: 680;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.booked-leg {
-  margin-inline-start: 6px;
+.booked-record {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+  padding: 12px 9px;
+  border-block-end: 1px solid var(--line);
+}
+.booked-summary {
+  min-width: 0;
+}
+.booked-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 3px;
   color: var(--muted);
+  font-size: 0.83rem;
 }
 .booked-points {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+@media (max-width: 520px) {
+  .booked-record {
+    column-gap: 8px;
+  }
+  .booked-record .month-actions {
+    max-width: 78px;
+  }
 }
 .primary,
 .subtle,

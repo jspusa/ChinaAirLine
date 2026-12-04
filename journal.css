@@ -1,0 +1,724 @@
+:root {
+  --ink: #192a40;
+  --muted: #58616b;
+  --line: #cfcac1;
+  --surface: #fbf9f5;
+  --paper: #f7f4ef;
+  --blue: #20374d;
+  --earned: #20374d;
+  --booked: #58798f;
+  --planned: #9b6b3f;
+  --month-bg: transparent;
+  --month-color: transparent;
+  --card-shadow: none;
+  --serif:
+    "Songti TC", "Noto Serif TC", "Source Han Serif TC", "PMingLiU", Georgia,
+    serif;
+  --number: "Baskerville", "Times New Roman", var(--serif);
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  background: var(--paper);
+}
+.shell {
+  width: min(1140px, calc(100% - 96px));
+}
+.mast {
+  background: transparent;
+  border-top: 3px solid var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+.mast-line {
+  min-height: 61px;
+}
+.brand {
+  gap: 13px;
+  color: var(--ink);
+  font-size: 1rem;
+  letter-spacing: 0.13em;
+}
+.brand-mark {
+  width: 30px;
+  height: 32px;
+  border-radius: 0;
+  color: var(--ink);
+  background: transparent;
+  border-block: 1px solid var(--planned);
+  font:
+    25px/1 Georgia,
+    serif;
+}
+.local-note {
+  letter-spacing: 0.04em;
+}
+.fare-settings > summary {
+  min-height: 42px;
+  border-radius: 2px;
+}
+.fare-settings > summary:hover,
+.fare-settings[open] > summary {
+  background: #e8e4db;
+}
+.fare-settings-panel {
+  border-radius: 3px;
+  box-shadow: 0 6px 20px #192a4015;
+}
+main.shell {
+  display: block;
+  padding-block: 39px 45px;
+}
+.settings {
+  align-items: center;
+  gap: 25px;
+}
+h1,
+.spread h2,
+.forecast-chart h3,
+.entry-heading h2,
+.bp-head h2,
+.record-heading {
+  font-family: var(--serif);
+  font-weight: 650;
+}
+h1 {
+  font-size: clamp(2rem, 4.2vw, 3.45rem);
+  line-height: 1.24;
+  letter-spacing: 0.03em;
+}
+.goal-pickers {
+  width: 267px;
+  gap: 19px;
+}
+label {
+  color: var(--ink);
+  font-weight: 550;
+}
+.goal-pickers label {
+  font-size: 0.76rem;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  gap: 1px;
+}
+input:not([type="checkbox"]):not([type="radio"]),
+select {
+  height: 44px;
+  border: 1px solid #a9aaa6;
+  border-radius: 3px;
+  background-color: var(--surface);
+  color: var(--ink);
+}
+input::placeholder {
+  color: #616974;
+}
+input:not([type="checkbox"]):focus,
+select:focus {
+  border-color: var(--ink);
+  box-shadow: none;
+}
+:focus-visible {
+  outline: 2px solid #86542d;
+  outline-offset: 3px;
+}
+.goal-pickers select {
+  background-color: transparent;
+  border: 0;
+  border-bottom: 1px solid #98948c;
+  border-radius: 0;
+  padding-inline: 0;
+  height: 40px;
+  font-size: 1rem;
+}
+.period {
+  margin: 1px 0 9px;
+}
+summary {
+  min-height: 40px;
+  display: list-item;
+  align-content: center;
+}
+summary::marker {
+  color: var(--planned);
+}
+.spread {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  border-block: 1px solid var(--ink);
+}
+main .progress-panel,
+main .forecast-chart,
+main .ledger {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  position: static;
+}
+main .progress-panel {
+  min-width: 0;
+  margin: 0;
+  padding: 28px 38px 24px 0;
+}
+.spread:has(.forecast-chart[hidden]) {
+  display: block;
+}
+.spread:has(.forecast-chart[hidden]) .progress-panel {
+  max-width: 720px;
+}
+.spread .progress-overview {
+  display: flex;
+  align-items: baseline;
+}
+.goal-line {
+  gap: 8px 14px;
+}
+.goal-line h2 {
+  font-size: clamp(1.1rem, 1.7vw, 1.4rem);
+  font-weight: 650;
+  letter-spacing: 0.035em;
+}
+#periodText,
+#progressMonth {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+#progressMonth {
+  margin-top: 3px;
+}
+.progress-score {
+  display: block;
+  margin: 11px 0 9px;
+}
+.progress-score > span:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: baseline;
+}
+#totalValue {
+  font: 500 clamp(3.4rem, 5.2vw, 4.75rem)/0.99 var(--number);
+  color: var(--ink);
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -0.04em;
+}
+.progress-target {
+  font: 500 clamp(1.05rem, 1.6vw, 1.32rem)/1.1 var(--serif);
+  color: #626366;
+  white-space: nowrap;
+}
+#progressBalance {
+  display: block;
+  margin-top: 7px;
+  color: var(--ink);
+  font-weight: 560;
+  font-size: 0.83rem;
+}
+#progressBalance:empty {
+  display: none;
+}
+#totalBar {
+  margin-top: 12px;
+  height: 10px;
+  background: #e2dfd7;
+  border-radius: 1px;
+}
+.segment + .segment:not([style^="width: 0"]) {
+  box-shadow: inset 1px 0 var(--paper);
+}
+.progress-legend {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  margin: 16px 0 0;
+  font-size: 0.77rem;
+}
+.progress-legend > span {
+  display: grid;
+  position: relative;
+  gap: 1px;
+  padding-inline-start: 12px;
+}
+.progress-legend > span::before {
+  position: absolute;
+  width: 3px;
+  height: auto;
+  inset: 2px auto 2px 0;
+  border-radius: 0;
+}
+.progress-legend b {
+  font: 500 1.5rem/1.2 var(--number);
+  color: var(--ink);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.forecast-line {
+  margin-top: 16px;
+}
+.forecast-line output {
+  color: #694825;
+}
+main .forecast-chart {
+  align-self: stretch;
+  margin: 20px 0;
+  padding: 7px 0 5px 36px;
+  min-width: 0;
+  border-left: 1px solid var(--line);
+}
+.forecast-chart h3 {
+  color: var(--ink);
+  font-size: 1.27rem;
+  letter-spacing: 0.03em;
+}
+.chart-month-nav,
+.chart-month-nav button {
+  color: var(--ink);
+}
+.chart-month-nav button {
+  width: 40px;
+  height: 40px;
+  background: transparent;
+  border-color: transparent;
+  border-radius: 2px;
+}
+.chart-month-nav [data-chart-month] {
+  min-width: 5.8rem;
+}
+.forecast-chart [data-chart-value] {
+  margin-top: 0;
+}
+.forecast-chart svg {
+  margin-top: 6px;
+  height: 163px;
+}
+.forecast-chart .chart-track {
+  fill: #e9e4db;
+}
+.forecast-chart .chart-midline {
+  stroke: #b1aba2;
+}
+.forecast-chart .chart-target,
+.forecast-chart .chart-cursor-frame {
+  stroke: var(--ink);
+}
+.forecast-chart .chart-grid {
+  stroke: #aaa69e;
+}
+.forecast-chart .chart-target-label {
+  fill: var(--ink);
+}
+.chart-legend {
+  color: var(--muted);
+  font-size: 0.74rem;
+  gap: 4px 15px;
+}
+.chart-legend span::before {
+  border-radius: 0;
+  width: 8px;
+  height: 4px;
+}
+main .ledger {
+  margin: 22px 0 0;
+  padding: 0;
+}
+.tabs {
+  display: flex;
+  gap: 25px;
+  justify-content: flex-start;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}
+.tabs::before {
+  display: none;
+}
+.tabs button {
+  flex: 0 1 auto;
+  position: relative;
+  min-height: 48px;
+  border-radius: 0;
+  padding: 0 1px;
+  font-weight: 550;
+  font-size: 0.94rem;
+  color: var(--muted);
+}
+.tabs button[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 680;
+}
+.tabs button::before {
+  content: none;
+}
+.tabs button::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  height: 3px;
+  inset-inline: 0;
+  background: var(--segment-color);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.tabs button[aria-pressed="true"]::after {
+  transform: scaleX(1);
+}
+#monthlySection {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  grid-template-rows: min-content 1fr;
+  column-gap: 6.2%;
+}
+.entry-heading {
+  padding: 24px 0 17px;
+}
+.entry-heading h2,
+.bp-head h2,
+.record-heading {
+  font-size: 1.26rem;
+  letter-spacing: 0.03em;
+}
+.entry-heading .hint {
+  margin-top: 6px;
+}
+#entryForm {
+  grid-row: 2;
+}
+.ledger-list {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  padding: 25px 0 0;
+  margin: 0;
+  border: 0;
+}
+.record-heading {
+  margin-bottom: 10px;
+}
+.core-fields {
+  gap: 13px;
+}
+.primary,
+.subtle,
+.delete,
+.record-edit {
+  border-radius: 3px;
+}
+.primary,
+.bp-form-footer .primary {
+  min-height: 44px;
+  background: var(--ink);
+}
+.subtle,
+.record-edit,
+.delete {
+  border-color: #aaa69e;
+  background: transparent;
+}
+.record-edit {
+  min-height: 40px;
+  border: 0;
+  font-size: 0.81rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.month-head,
+.bp-plan-head {
+  border-left: 0;
+  border-radius: 1px;
+  padding: 6px 8px;
+}
+.month-group,
+.bp-plan {
+  margin-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+.month-alternate {
+  --month-bg: #eeeae2;
+  --month-color: transparent;
+}
+#bookingRoot {
+  padding-top: 22px;
+}
+.bp-strategy-options {
+  background: transparent;
+  border-color: #b8b5ae;
+  border-radius: 3px;
+  padding: 2px;
+}
+.bp-strategy-options span {
+  border-radius: 2px;
+}
+.bp-strategy-options input:checked + span {
+  background: var(--ink);
+}
+.bp-strategy-options input:disabled + span {
+  background: #e5e3dd;
+  color: #666763;
+}
+.bp-estimate,
+.bp-advice,
+.bp-star {
+  color: var(--ink);
+}
+.bp-estimate {
+  border-left-color: var(--planned);
+}
+.bp-offer,
+.bp-return-fields {
+  border-radius: 2px;
+}
+.bp-return-fields {
+  background: #efebe3;
+}
+.bp-quotes[open],
+.bp-alternatives[open] {
+  scrollbar-color: #a8a49a transparent;
+}
+.bp-table th,
+.bp-table td {
+  border-bottom-color: var(--line);
+}
+#notice:not(:empty) {
+  background: var(--ink);
+  border-radius: 3px;
+}
+.tools {
+  margin: 26px 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: 5px;
+}
+@media (hover: hover) {
+  .primary:hover {
+    background: #314b63;
+  }
+  .record-edit:hover,
+  .subtle:hover,
+  .delete:hover,
+  .chart-month-nav button:not(:disabled):hover {
+    background: #ece8df;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tabs button::after {
+    transition: transform 180ms ease;
+  }
+}
+@media (max-width: 840px) {
+  .shell {
+    width: calc(100% - 54px);
+  }
+  main .progress-panel {
+    padding-right: 25px;
+  }
+  main .forecast-chart {
+    padding-left: 23px;
+  }
+  #monthlySection {
+    grid-template-columns: 1fr;
+  }
+  .ledger-list {
+    grid-column: 1;
+    grid-row: 3;
+    margin-top: 20px;
+    padding-top: 13px;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 680px) {
+  .shell {
+    width: calc(100% - 36px);
+  }
+  main.shell {
+    padding-block: 23px 36px;
+  }
+  .mast-line {
+    min-height: 48px;
+  }
+  .brand {
+    gap: 9px;
+    font-size: 0.88rem;
+  }
+  .brand-mark {
+    width: 25px;
+    height: 26px;
+    font-size: 21px;
+  }
+  .local-note {
+    display: none;
+  }
+  .settings {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 15px;
+  }
+  h1 {
+    font-size: 2.17rem;
+  }
+  .goal-pickers {
+    width: 100%;
+    max-width: 320px;
+    gap: 22px;
+  }
+  .period {
+    margin: 0;
+  }
+  .spread {
+    display: block;
+  }
+  main .progress-panel {
+    max-width: none;
+    padding: 17px 0 18px;
+  }
+  .goal-line {
+    column-gap: 10px;
+  }
+  .progress-score {
+    margin-top: 9px;
+  }
+  #totalValue {
+    font-size: 3.55rem;
+  }
+  .progress-legend {
+    margin-top: 12px;
+  }
+  .progress-legend b {
+    font-size: 1.23rem;
+  }
+  main .forecast-chart {
+    margin: 0;
+    padding: 10px 0 13px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .forecast-chart svg {
+    height: 112px;
+    margin-top: 0;
+  }
+  .forecast-chart h3 {
+    font-size: 1.1rem;
+  }
+  .chart-month-nav {
+    gap: 0;
+  }
+  .chart-month-nav [data-chart-month] {
+    min-width: 4.8rem;
+    font-size: 0.75rem;
+  }
+  .chart-month-nav button {
+    width: 40px;
+  }
+  .chart-legend {
+    margin-top: 1px;
+  }
+  main .ledger {
+    margin-top: 8px;
+  }
+  .tabs {
+    gap: 0;
+  }
+  .tabs button {
+    flex: 1 1 0;
+    font-size: 0.87rem;
+  }
+  .entry-heading {
+    padding: 17px 0 12px;
+  }
+  .core-fields {
+    gap: 8px;
+  }
+}
+@media (max-width: 370px) {
+  .shell {
+    width: calc(100% - 28px);
+  }
+  .core-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* The chart and main readout share the selected month and the same three inks. */
+.spread .chart-legend,
+.spread [data-chart-value] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 680px) {
+  .progress-overview {
+    flex-wrap: wrap;
+  }
+  .progress-overview .goal-line {
+    flex: 0 0 100%;
+  }
+  .forecast-chart figcaption {
+    gap: 0;
+  }
+}
+
+/* Drafts and saved trips occupy distinct steps in the planning workflow. */
+.bp-form {
+  max-width: none;
+  margin: 18px 0 0;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--booked);
+  background: #f0ede6;
+}
+.bp-form > .bp-fields {
+  max-width: 740px;
+}
+.bp-draft-heading,
+.bp-saved-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+}
+.bp-draft-heading {
+  margin-bottom: 16px;
+}
+.bp-draft-title,
+.bp-saved-heading h2 {
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+}
+.bp-editing-name,
+.bp-plan-count {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.bp-saved {
+  margin-top: 28px;
+  border-top: 1px solid var(--ink);
+  padding-top: 21px;
+}
+.bp-saved-heading {
+  margin-bottom: 12px;
+}
+.bp-saved .bp-plan {
+  margin: 0;
+  border-top: 0;
+  padding-block: 12px;
+}
+.bp-saved .bp-plan-head {
+  padding-block: 10px;
+}
+.bp-saved .bp-plan-head:has(.bp-desc) {
+  flex-wrap: wrap;
+}
+@media (max-width: 680px) {
+  .bp-form {
+    margin-top: 14px;
+    padding: 16px 13px;
+  }
+  .bp-saved {
+    margin-top: 24px;
+    padding-top: 18px;
+  }
+  .bp-draft-heading {
+    margin-bottom: 13px;
+  }
+}

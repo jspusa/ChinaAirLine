@@ -128,10 +128,6 @@
 .bp-desc {
   min-width: 0;
 }
-.bp-desc h3 {
-  font-size: 1rem;
-  overflow-wrap: anywhere;
-}
 .bp-month {
   color: var(--muted);
   font-size: 0.76rem;
@@ -362,4 +358,21 @@
       transform: translateY(0);
     }
   }
+}
+
+/* The copper ink identifies cabins that can change with the points forecast. */
+.bp-form select.bp-auto-cabin,
+.bp-month .bp-undecided {
+  color: #825229;
+  font-weight: 650;
+}
+.bp-form select.bp-auto-cabin {
+  border-color: #9b6b3f;
+}
+.bp-month .bp-undecided {
+  display: inline-block;
+}
+.bp-draft-pick {
+  display: block;
+  color: var(--ink);
 }

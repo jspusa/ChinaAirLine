@@ -15,9 +15,22 @@ import {
   visibleFareFamilies,
   strategyOptions,
   routes,
+  routesForCountry,
 } from "./fare-candidates.mjs";
 import { fares } from "./fare.mjs";
 import { recommendPlanning } from "./total-plan.mjs";
+
+test("Tokyo defaults to Narita; previously saved airports are available only on their own plan", () => {
+  const ids = (country, saved) =>
+    routesForCountry(country, saved).map((r) => r.id);
+  assert.deepEqual(ids("JP"), ["NRT", "FUK", "KIX", "CTS"]);
+  for (const id of ["HND", "TYO"]) {
+    assert.deepEqual(new Set(ids("JP", id)), new Set([...ids("JP"), id]));
+    assert.deepEqual(ids("US", id), ids("US"));
+    assert.ok(oneWayOptions(id).some((option) => option.id === "D"));
+  }
+  assert.deepEqual(ids(""), []);
+});
 
 test("every city belongs to a selectable country and the six US airports have route estimates", () => {
   const us = routes.filter((route) => route.countryCode === "US");

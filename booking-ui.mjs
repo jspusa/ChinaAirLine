@@ -1,3 +1,4 @@
+import { recommendPlanning } from "./total-plan.mjs?v=9";
 import {
   automaticOptions,
   chineseFareLabel,
@@ -11,7 +12,8 @@ import {
   mixedCatalogOptions,
   oneWayOptions,
   routes,
-} from "./fare-candidates.mjs?v=8";
+  routesForCountry,
+} from "./fare-candidates.mjs?v=9";
 
 const sessions = new WeakMap();
 const number = (value) => value.toLocaleString("zh-TW");
@@ -128,6 +130,7 @@ function draftFrom(plan, now) {
     name: plan?.name ?? "",
     required: plan?.required ?? true,
     destination: plan?.destination ?? "",
+    savedDestination: plan?.destination,
     country:
       routes.find((route) => route.id === plan?.destination)?.countryCode ?? "",
     returnCustomized: !!plan && (splitMonths(plan) || !same),
@@ -481,7 +484,68 @@ function planningOptions(visible, strategy, selection, manualSingle) {
   return !matching.length && manualSingle ? visible : matching;
 }
 
-function planForm(draft, preferences, strategy, redraw, onSubmit, onCancel) {
+function storedOption(offer) {
+  return {
+    id: offer.id,
+    label: offer.label,
+    points: Number(offer.points),
+    ...(offer.outbound !== "" && offer.inbound !== ""
+      ? { outboundPoints: Number(offer.outbound) }
+      : {}),
+    price: offer.price === "" ? null : Number(offer.price),
+  };
+}
+
+function undecidedCabin(selection) {
+  if (!selection?.outbound && !selection?.inbound) return "艙等尚未決定";
+  if (!selection.outbound) return "去程尚未決定";
+  if (!selection.inbound) return "回程尚未決定";
+  return "";
+}
+
+function provisionalAdvice(draft, offers, state, preferences) {
+  const split = splitMonths(draft);
+  const complete = (value) =>
+    value !== "" && Number.isSafeInteger(Number(value)) && Number(value) >= 0;
+  if (
+    offers.some(
+      (o) =>
+        !complete(o.points) ||
+        (o.price !== "" && !complete(o.price)) ||
+        (split &&
+          (!complete(o.outbound) ||
+            !complete(o.inbound) ||
+            Number(o.outbound) + Number(o.inbound) !== Number(o.points))),
+    )
+  )
+    return "請補齊有效積分後查看建議";
+  const plan = {
+    id: draft.id,
+    month: draft.month,
+    returnMonth: draft.returnMonth,
+    required: draft.required,
+    cabinMode: "auto",
+    legSelection: selectionForDraft(draft),
+    options: offers.map(storedOption),
+  };
+  const plans = state.plans.some((p) => p.id === draft.id)
+    ? state.plans.map((saved) => (saved.id === draft.id ? plan : saved))
+    : [...state.plans, plan];
+  const result = recommendPlanning({ ...state, plans }, draft.now, preferences);
+  const pick = result.picks.find((candidate) => candidate.planId === draft.id);
+  if (pick) return "目前建議 " + chineseFareLabel(pick.label);
+  return !draft.required && !result.reason ? "目前組合可略過這趟" : "";
+}
+
+function planForm(
+  draft,
+  state,
+  preferences,
+  strategy,
+  redraw,
+  onSubmit,
+  onCancel,
+) {
   const form = node("form", "bp-form");
   form.id = "bookingForm";
   const fields = node("div", "bp-fields");
@@ -508,18 +572,7 @@ function planForm(draft, preferences, strategy, redraw, onSubmit, onCancel) {
   let city, outbound, returnMonth, inbound;
   const cabinChoices = (current, isReturn) => {
     const routeFares = oneWayOptions(draft.destination, preferences);
-    const choices = [
-      {
-        id: "",
-        label:
-          strategy === "business"
-            ? "依全商務規劃 · D"
-            : strategy === "economy"
-              ? "依全經濟規劃"
-              : "依混合規劃",
-      },
-      ...routeFares,
-    ];
+    const choices = [{ id: "", label: "尚未決定（自動建議）" }, ...routeFares];
     if (isReturn) choices.unshift({ id: "same", label: "與去程同艙" });
     if (current && !choices.some((o) => o.id === current)) {
       const family = fareFamilies.find((f) => f.id.includes(current));
@@ -655,12 +708,18 @@ function planForm(draft, preferences, strategy, redraw, onSubmit, onCancel) {
           range(estimateOffers.map((o) => o.inbound)),
         )
       : shortMonth(draft.month) + " 入帳";
-    hint.textContent =
+    const caption =
       "來回 " +
       range(estimateOffers.map((o) => o.points)) +
       " 分 · " +
       estimate +
       (!manual && route ? " · " + route.sourceLabel : "");
+    hint.replaceChildren();
+    if (!manual && undecidedCabin(selectionForDraft(draft))) {
+      const suggested = provisionalAdvice(draft, allOffers, state, preferences);
+      if (suggested) hint.append(node("strong", "bp-draft-pick", suggested));
+    }
+    hint.append(caption);
   }
 
   // Native pickers can commit a change while the next field is opening.
@@ -672,7 +731,7 @@ function planForm(draft, preferences, strategy, redraw, onSubmit, onCancel) {
         city,
         [
           { id: "", label: draft.country ? "選擇城市" : "請先選國家／地區" },
-          ...routes.filter((r) => r.countryCode === draft.country),
+          ...routesForCountry(draft.country, draft.savedDestination),
         ],
         draft.destination,
       );
@@ -683,10 +742,18 @@ function planForm(draft, preferences, strategy, redraw, onSubmit, onCancel) {
         legs.outbound,
       );
       outbound.disabled = !draft.destination;
+      outbound.classList.toggle(
+        "bp-auto-cabin",
+        !!draft.destination && !legs.outbound,
+      );
       if (inbound) {
         const current = draft.mode === "same" ? "same" : legs.inbound;
         updateChoices(inbound, cabinChoices(current, true), current);
         inbound.disabled = !draft.destination;
+        inbound.classList.toggle(
+          "bp-auto-cabin",
+          !!draft.destination && !!legs.outbound && current === "",
+        );
       }
     }
     if (returnMonth)
@@ -746,7 +813,9 @@ function planForm(draft, preferences, strategy, redraw, onSubmit, onCancel) {
     }
   }
   refresh();
-  form.addEventListener("input", updateEstimate);
+  form.addEventListener("input", (event) => {
+    if (event.target.type === "number") updateEstimate();
+  });
   manualFields.addEventListener("change", (event) => {
     if (event.target.matches(".offerSelect, .offerCustom")) refresh();
   });
@@ -762,6 +831,7 @@ function planForm(draft, preferences, strategy, redraw, onSubmit, onCancel) {
   required.checked = draft.required;
   required.onchange = () => {
     draft.required = required.checked;
+    updateEstimate();
   };
   const include = node("label", "bp-required");
   include.append(required, "這趟一定會去");
@@ -865,20 +935,21 @@ function planCard(
     splitMonths(plan)
       ? shortMonth(plan.month) + " → " + shortMonth(plan.returnMonth)
       : monthText(plan.month),
-    plan.cabinMode === "auto"
-      ? plan.legSelection?.outbound || plan.legSelection?.inbound
-        ? plan.legSelection.outbound === plan.legSelection.inbound
-          ? "來回同艙"
-          : "去回程分開選"
-        : "艙等未定"
+    plan.cabinMode === "auto" &&
+    plan.legSelection?.outbound &&
+    plan.legSelection?.inbound
+      ? plan.legSelection.outbound === plan.legSelection.inbound
+        ? "來回同艙"
+        : "去回程分開選"
       : "",
     route?.sourceLabel.includes("估值") ? "航線積分估值" : "",
     plan.required ? "" : "可跳過",
   ].filter(Boolean);
-  desc.append(
-    node("div", "bp-month", status.join(" · ")),
-    node("h3", "", plan.name),
-  );
+  const meta = node("div", "bp-month", status.join(" · "));
+  const undecided =
+    plan.cabinMode === "auto" && undecidedCabin(plan.legSelection);
+  if (undecided) meta.append(" · ", node("span", "bp-undecided", undecided));
+  desc.append(meta, node("h3", "trip-title", plan.name));
   const actions = node("div", "bp-plan-actions");
   actions.append(
     button("編輯", "record-edit planEdit", edit),
@@ -1007,97 +1078,111 @@ function drawSession(root, session) {
   const draft = session.draft;
   if (draft) {
     draft.now = nowMonth;
-    root.append(
-      planForm(
-        draft,
-        preferences,
-        strategy,
-        redraw,
-        (offers) => {
-          const latest = session.context.state.plans;
-          const prior = latest.find((p) => p.id === draft.id);
-          if (
-            session.original !== null &&
-            JSON.stringify(prior) !== session.original
-          ) {
-            error("這筆規劃已在其他分頁修改，請取消後重新編輯。");
-            return;
-          }
-          const auto = draft.mode !== "manual";
-          if (!offers.length) {
-            error("請選擇有積分參考的目的地，或自行輸入票種。");
-            return;
-          }
-          if (
-            splitMonths(draft) &&
-            offers.some((o) => o.outbound === "" || o.inbound === "")
-          ) {
-            error(
-              "請補上原有票種的去回程積分。若票種已隱藏，可先至右上角設定顯示。",
-            );
-            return;
-          }
-          const plan = {
-            id: draft.id,
-            month: draft.month,
-            ...(splitMonths(draft) ? { returnMonth: draft.returnMonth } : {}),
-            ...(auto
-              ? { cabinMode: "auto" }
-              : prior && prior.cabinMode === undefined
-                ? {}
-                : { cabinMode: "manual" }),
-            ...(!auto && prior?.cabinMode !== "auto" && prior?.destination
-              ? { destination: prior.destination }
-              : {}),
-            name:
-              (auto
-                ? prior?.destination === draft.destination
-                  ? prior.name
-                  : routes.find((r) => r.id === draft.destination)?.label
-                : draft.name.trim()) || monthText(draft.month) + " 行程",
-            required: draft.required,
-            options: offers.map((o) => ({
-              id: o.id,
-              label: o.label,
-              points: Number(o.points),
-              ...(o.outbound !== "" && o.inbound !== ""
-                ? { outboundPoints: Number(o.outbound) }
-                : {}),
-              price: o.price === "" ? null : Number(o.price),
-            })),
-          };
-          if (auto) {
-            plan.destination = draft.destination;
-            const selection = selectionForDraft(draft);
-            if (selection) plan.legSelection = selection;
-          }
-          const original = session.original;
-          close();
-          try {
-            onSave(
-              prior
-                ? latest.map((p) => (p.id === plan.id ? plan : p))
-                : [...latest, plan],
-            );
-            redraw();
-          } catch (err) {
-            session.draft = draft;
-            session.original = original;
-            session.error = err.message;
-            redraw();
-          }
-        },
-        () => {
-          close();
+    const form = planForm(
+      draft,
+      state,
+      preferences,
+      strategy,
+      redraw,
+      (offers) => {
+        const latest = session.context.state.plans;
+        const prior = latest.find((p) => p.id === draft.id);
+        if (
+          session.original !== null &&
+          JSON.stringify(prior) !== session.original
+        ) {
+          error("這筆規劃已在其他分頁修改，請取消後重新編輯。");
+          return;
+        }
+        const auto = draft.mode !== "manual";
+        if (!offers.length) {
+          error("請選擇有積分參考的目的地，或自行輸入票種。");
+          return;
+        }
+        if (
+          splitMonths(draft) &&
+          offers.some((o) => o.outbound === "" || o.inbound === "")
+        ) {
+          error(
+            "請補上原有票種的去回程積分。若票種已隱藏，可先至右上角設定顯示。",
+          );
+          return;
+        }
+        const plan = {
+          id: draft.id,
+          month: draft.month,
+          ...(splitMonths(draft) ? { returnMonth: draft.returnMonth } : {}),
+          ...(auto
+            ? { cabinMode: "auto" }
+            : prior && prior.cabinMode === undefined
+              ? {}
+              : { cabinMode: "manual" }),
+          ...(!auto && prior?.cabinMode !== "auto" && prior?.destination
+            ? { destination: prior.destination }
+            : {}),
+          name:
+            (auto
+              ? prior?.destination === draft.destination
+                ? prior.name
+                : routes.find((r) => r.id === draft.destination)?.label
+              : draft.name.trim()) || monthText(draft.month) + " 行程",
+          required: draft.required,
+          options: offers.map(storedOption),
+        };
+        if (auto) {
+          plan.destination = draft.destination;
+          const selection = selectionForDraft(draft);
+          if (selection) plan.legSelection = selection;
+        }
+        const original = session.original;
+        close();
+        try {
+          onSave(
+            prior
+              ? latest.map((p) => (p.id === plan.id ? plan : p))
+              : [...latest, plan],
+          );
           redraw();
-        },
-      ),
+        } catch (err) {
+          session.draft = draft;
+          session.original = original;
+          session.error = err.message;
+          redraw();
+        }
+      },
+      () => {
+        close();
+        redraw();
+      },
     );
+    const editing = session.original !== null;
+    const formHeading = node(
+      "h3",
+      "bp-draft-title",
+      editing ? "編輯規劃" : "新增規劃",
+    );
+    formHeading.id = "bookingFormTitle";
+    const header = node("header", "bp-draft-heading");
+    header.append(formHeading);
+    if (editing) header.append(node("span", "bp-editing-name", draft.name));
+    form.prepend(header);
+    form.setAttribute("aria-labelledby", formHeading.id);
+    root.append(form);
   }
   const feedback = node("p", "error", session.error);
   feedback.id = "bookingError";
   feedback.setAttribute("role", "alert");
   root.append(feedback);
+  const saved = node("section", "bp-saved");
+  const savedHeading = node("div", "bp-saved-heading");
+  const savedTitle = node("h2", "", "已規劃行程");
+  savedTitle.id = "savedPlansTitle";
+  saved.setAttribute("aria-labelledby", savedTitle.id);
+  savedHeading.append(savedTitle);
+  if (plans.length)
+    savedHeading.append(node("span", "bp-plan-count", plans.length + " 趟"));
+  saved.append(savedHeading);
+  root.append(saved);
   let previousMonth = "",
     alternate = true;
   for (const plan of [...plans].sort((a, b) =>
@@ -1107,7 +1192,7 @@ function drawSession(root, session) {
       alternate = !alternate;
       previousMonth = plan.month;
     }
-    root.append(
+    saved.append(
       planCard(
         plan,
         recommendation,
@@ -1152,8 +1237,7 @@ function drawSession(root, session) {
       ),
     );
   }
-  if (!plans.length && !draft)
-    root.append(node("p", "hint", "選擇月份和目的地，即可取得艙等建議。"));
+  if (!plans.length) saved.append(node("p", "hint", "尚無已規劃行程。"));
 }
 
 export function renderBooking(root, context) {

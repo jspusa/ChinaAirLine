@@ -306,6 +306,15 @@ export const routes = cities.map((city) => {
   };
 });
 
+// Keep the full catalog for historical fares and only limit new selections.
+export function routesForCountry(countryCode, savedDestination) {
+  return routes.filter(
+    ({ id, countryCode: country }) =>
+      country === countryCode &&
+      (id === savedDestination || (id !== "HND" && id !== "TYO")),
+  );
+}
+
 export function oneWayOptions(routeId, preferences) {
   const row = Object.hasOwn(routeData, routeId) ? routeData[routeId][1] : null;
   if (!row) return [];

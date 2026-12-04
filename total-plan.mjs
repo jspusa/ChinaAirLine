@@ -3,7 +3,7 @@ import {
   groupOptions,
   eligibleOptions,
   strategyOptions,
-} from "./fare-candidates.mjs?v=8";
+} from "./fare-candidates.mjs?v=9";
 import { monthlyCredits } from "./trip-credit.mjs?v=8";
 
 function index(month) {

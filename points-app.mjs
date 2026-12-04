@@ -1,11 +1,11 @@
 import { bookedCredits } from "./trip-credit.mjs?v=8";
 import { rules, tierNames } from "./month-engine.mjs";
-import { forecast, recommendPlanning } from "./total-plan.mjs?v=8";
+import { forecast, recommendPlanning } from "./total-plan.mjs?v=9";
 import {
   formatGoalPercent,
   renderForecastChart,
 } from "./forecast-chart.mjs?v=6";
-import { renderBooking } from "./booking-ui.mjs?v=8";
+import { renderBooking } from "./booking-ui.mjs?v=9";
 import {
   KEY,
   fresh,
@@ -13,7 +13,7 @@ import {
   save,
   decodeImport,
   recover,
-} from "./planner-storage.mjs?v=8";
+} from "./planner-storage.mjs?v=9";
 import { V1_KEY, V2_KEY } from "./month-storage.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -266,19 +266,19 @@ function ledger(recommendation) {
         (entries.length === 1 ? "已訂行程" : "已訂行程 " + (number + 1));
       const detail = booked ? element("div", "booked-record") : head;
       if (booked) {
-        const text = element("span", "booked-name", title);
+        const summary = element("div", "booked-summary");
+        const meta = element("div", "booked-meta");
         if (row.leg)
-          text.append(
+          meta.append(
             element(
-              "small",
+              "span",
               "booked-leg",
               row.leg === "outbound" ? "去程" : "回程",
             ),
           );
-        detail.append(
-          text,
-          element("span", "booked-points", fmt(row.points) + " 分"),
-        );
+        meta.append(element("span", "booked-points", fmt(row.points) + " 分"));
+        summary.append(element("h4", "trip-title booked-name", title), meta);
+        detail.append(summary);
       }
       const actions = element("div", "month-actions");
       if (booked && row.month <= now)
