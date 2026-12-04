@@ -736,3 +736,271 @@ test("earned and booked alone can qualify when all optional quotes are unpriced 
   assert.equal(price(s).reason, "missing-prices");
   assert.equal(price(s, { hideBusinessExceptD: true }).reason, "no-options");
 });
+
+const cabin = (s, strategy, preferences = {}) =>
+  recommendPlanning(s, now, {
+    strategy,
+    hideEconomyL: true,
+    hideBusinessExceptD: true,
+    ...preferences,
+  });
+const ids = (r) => r.picks.map((p) => p.optionId);
+const cabinOffer = (id, label, points, price = null, outboundPoints) => ({
+  ...quote(id, points, price),
+  label,
+  ...(outboundPoints === undefined ? {} : { outboundPoints }),
+});
+const autoTrip = (id, month, required, ...options) => ({
+  ...trip(id, month, required, ...options),
+  cabinMode: "auto",
+});
+
+test("business estimates mandatory and optional D even when unreachable, then skips unneeded optional trips", () => {
+  const s = state(
+    [record(now, 100), record("2027-01", 30, "booked")],
+    [
+      autoTrip(
+        "mandatory",
+        "2027-01",
+        true,
+        cabinOffer("r", "R", 55, 1),
+        cabinOffer("firstD", "D", 100, 300),
+      ),
+      autoTrip(
+        "optional",
+        "2027-02",
+        false,
+        cabinOffer("premium", "W", 110, 0),
+        cabinOffer("otherD", "D", 80, 100),
+      ),
+    ],
+  );
+  let r = cabin(s, "mixed");
+  assert.deepEqual(
+    [r.effectiveStrategy, r.mixedAvailable, r.reached, r.peak, r.gap, ids(r)],
+    ["business", false, false, 310, 50, ["firstD", "otherD"]],
+  );
+  s.records[0].points = 230;
+  r = cabin(s, "business");
+  assert.deepEqual(
+    [r.effectiveStrategy, r.mixedAvailable, r.reached, r.earliest, ids(r)],
+    ["business", true, true, "2027-01", ["firstD"]],
+  );
+  s.plans.forEach((p) => (p.required = false));
+  s.records[0].points = 330;
+  r = cabin(s, "business");
+  assert.deepEqual([r.reached, r.earliest, ids(r)], [true, "2027-01", []]);
+});
+
+test("only actual D/D and recorded points unlock mixed, with expiry and return credits by month", () => {
+  const p = {
+    ...autoTrip(
+      "west",
+      "2027-01",
+      true,
+      cabinOffer("premium", "A", 140, 0, 120),
+      cabinOffer("d", "D", 120, 90, 60),
+    ),
+    returnMonth: "2027-02",
+  };
+  const s = state(
+    [record("2026-02", 210), record(now, 70), record("2027-01", 10, "booked")],
+    [p],
+  );
+  const locked = cabin(s, "mixed");
+  assert.deepEqual(
+    [locked.mixedAvailable, locked.effectiveStrategy, locked.peak, ids(locked)],
+    [false, "business", 350, ["d"]],
+  );
+  s.records[2].points = 20;
+  const unlocked = cabin(s, "mixed");
+  assert.deepEqual(
+    [
+      unlocked.mixedAvailable,
+      unlocked.effectiveStrategy,
+      unlocked.earliest,
+      unlocked.fitExcess,
+      ids(unlocked),
+    ],
+    [true, "mixed", "2027-01", 0, ["d"]],
+  );
+  const row = forecast(s, now, unlocked.picks).trajectory;
+  assert.deepEqual(
+    [row[1].planned, row[2].planned, row[2].earned],
+    [60, 120, 70],
+  );
+});
+
+test("fixed non-D and personal scores remain projected without qualifying as all-business proof", () => {
+  const s = state(
+    [record(now, 200)],
+    [
+      trip("manual", "2027-01", true, cabinOffer("score", "我的固定積分", 70)),
+      {
+        ...autoTrip(
+          "pinned",
+          "2027-01",
+          true,
+          cabinOffer("qD", "去程經濟艙基本 Q、回程商務艙基本 D", 90),
+          cabinOffer("qA", "去程經濟艙基本 Q、回程豪華經濟艙標準 A", 65),
+        ),
+        legSelection: { outbound: "Q", inbound: "" },
+      },
+    ],
+  );
+  const advis = cabin(s, "mixed");
+  assert.deepEqual(
+    [advis.reached, advis.mixedAvailable, advis.effectiveStrategy, ids(advis)],
+    [true, false, "business", ["score", "qD"]],
+  );
+  s.plans.push(
+    autoTrip("unrelated", "2027-02", false, cabinOffer("realD", "D", 160)),
+  );
+  assert.equal(cabin(s, "mixed").mixedAvailable, true);
+  // A manual required entry with several unknown candidates cannot supply a D/D benchmark.
+  s.plans[0].options.push(cabinOffer("other-score", "另一個待定分數", 120));
+  assert.equal(cabin(s, "mixed").mixedAvailable, true);
+  s.plans.pop();
+  assert.equal(cabin(s, "mixed").mixedAvailable, false);
+});
+
+test("economy excludes premium and hidden L, respects a pinned leg and seeks attainable points before considering prices", () => {
+  const s = state(
+    [record(now, 260)],
+    [
+      autoTrip(
+        "trip",
+        "2027-01",
+        true,
+        cabinOffer("hidden", "L", 100, 2),
+        cabinOffer("basic", "Q", 40, 5),
+        cabinOffer("flex", "Y", 80, 800),
+        cabinOffer("premium", "U", 100, 0),
+        cabinOffer("business", "D", 120, 10),
+      ),
+    ],
+  );
+  const econ = cabin(s, "economy");
+  assert.deepEqual(
+    [econ.mixedAvailable, econ.reached, econ.gap, ids(econ)],
+    [true, false, 20, ["flex"]],
+  );
+  assert.deepEqual(ids(cabin(s, "economy", { hideEconomyL: false })), [
+    "hidden",
+  ]);
+  assert.deepEqual(ids(cabin(s, "mixed")), ["premium"]);
+  s.plans[0] = {
+    ...autoTrip(
+      "pinned",
+      "2027-03",
+      true,
+      cabinOffer("ua", "去程豪華經濟艙靈活 U、回程豪華經濟艙標準 A", 100),
+      cabinOffer("uq", "去程豪華經濟艙靈活 U、回程經濟艙基本 Q", 75),
+      cabinOffer("ud", "去程豪華經濟艙靈活 U、回程商務艙基本 D", 110),
+    ),
+    legSelection: { outbound: "U", inbound: "" },
+  };
+  assert.deepEqual(ids(cabin(s, "economy")), ["uq"]);
+  assert.deepEqual(ids(cabin(s, "business")), ["ud"]);
+  assert.equal(cabin(s, "mixed").mixedAvailable, false);
+});
+
+test("cabin strategies do not rank equivalent points by entered prices and narrow grouped labels", () => {
+  const s = state(
+    [record(now, 280)],
+    [
+      autoTrip(
+        "fare",
+        "2027-01",
+        true,
+        cabinOffer("chosen", "豪華經濟艙靈活 U/W／商務艙基本 D", 80, 200),
+        cabinOffer("cheaperD", "D", 80, 0),
+        cabinOffer("other", "Y", 60, 50),
+      ),
+    ],
+  );
+  for (const strategy of ["business", "mixed"]) {
+    const r = cabin(s, strategy);
+    assert.deepEqual(
+      [r.reached, r.earliest, ids(r)],
+      [true, "2027-01", ["chosen"]],
+    );
+    if (strategy === "business") assert.equal(r.picks[0].label, "商務艙基本 D");
+    assert.equal(r.cost, 200);
+  }
+});
+
+test("one undecided required ticket does not erase other D picks, and reaching never silently switches to a different cabin", () => {
+  const unknown = trip(
+    "unknown",
+    now,
+    true,
+    cabinOffer("x", "自訂一", 500),
+    cabinOffer("y", "自訂二", 800),
+  );
+  const route = autoTrip(
+    "city",
+    "2027-01",
+    true,
+    cabinOffer("exact-economy", "Q", 60),
+    cabinOffer("d1", "D", 85),
+    cabinOffer("d2", "商務艙基本 D", 100),
+  );
+  const s = state([record(now, 300)], [unknown, route]);
+  const d = cabin(s, "business");
+  assert.deepEqual(
+    [
+      d.reason,
+      d.effectiveStrategy,
+      d.mixedAvailable,
+      d.peak,
+      ids(d),
+      d.unavailablePlanIds,
+    ],
+    [null, "business", true, 385, ["d1"], ["unknown"]],
+  );
+  s.plans = [unknown];
+  const unresolved = cabin(s, "business");
+  assert.deepEqual(
+    [
+      unresolved.reason,
+      unresolved.mixedAvailable,
+      unresolved.unavailablePlanIds,
+    ],
+    ["no-options", false, ["unknown"]],
+  );
+  s.plans = [route];
+  assert.deepEqual(ids(cabin(s, "business")), ["d1"]);
+  assert.deepEqual(ids(cabin(s, "mixed")), ["exact-economy"]);
+});
+
+test("single-cabin modes use qualifying required trips before considering optional tickets", () => {
+  const s = state(
+    [record(now, 300)],
+    [
+      autoTrip(
+        "must",
+        "2027-01",
+        true,
+        cabinOffer("d-low", "D", 30),
+        cabinOffer("d-enough", "商務艙基本 D", 80),
+        cabinOffer("q-low", "Q", 30),
+        cabinOffer("y-enough", "Y", 80),
+      ),
+      autoTrip(
+        "maybe",
+        "2027-02",
+        false,
+        cabinOffer("d-extra", "D", 30),
+        cabinOffer("q-extra", "Q", 30),
+      ),
+    ],
+  );
+  assert.deepEqual(ids(cabin(s, "business")), ["d-enough"]);
+  assert.deepEqual(ids(cabin(s, "economy")), ["y-enough"]);
+  const mixed = cabin(s, "mixed");
+  assert.deepEqual(
+    [mixed.mixedAvailable, mixed.fitExcess, mixed.picks.length],
+    [true, 0, 2],
+  );
+});

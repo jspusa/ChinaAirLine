@@ -15,3 +15,20 @@ export function monthlyCredits(plan, option) {
     { month: returnMonth, points: points - outboundPoints },
   ];
 }
+
+// Each booked credit remains editable by its own ID, even in a shared month.
+export function bookedCredits(
+  plan,
+  option,
+  createId = () => crypto.randomUUID(),
+) {
+  const credits = monthlyCredits(plan, option);
+  return credits.map(({ month, points }, i) => ({
+    id: createId(),
+    kind: "booked",
+    month,
+    points,
+    name: plan.name,
+    ...(credits.length === 2 ? { leg: i === 0 ? "outbound" : "inbound" } : {}),
+  }));
+}

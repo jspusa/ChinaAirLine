@@ -13,6 +13,7 @@ import {
   mixedOptions,
   mixedCatalogOptions,
   visibleFareFamilies,
+  strategyOptions,
   routes,
 } from "./fare-candidates.mjs";
 import { fares } from "./fare.mjs";
@@ -476,4 +477,71 @@ test("existing group tickets cannot become the suggested fare", () => {
     recommendPlanning(input(100, [{ ...trip, options: [group] }]), now).reason,
     "no-options",
   );
+});
+
+test("cabin strategy separates same-score cabins and honors explicit individual leg codes", () => {
+  const offer = {
+    id: "quote",
+    label: "豪華經濟艙基本 E／經濟艙靈活 Y/B/M",
+    points: 85,
+    price: 5020,
+  };
+  assert.deepEqual(strategyOptions([offer], "economy"), [
+    { ...offer, label: "經濟艙靈活 Y/B/M" },
+  ]);
+  assert.deepEqual(strategyOptions([offer], "business"), []);
+  const labels = [
+    "去程 U／回程 D",
+    "去程 W／回程 D",
+    "經濟艙靈活 B/M",
+    "洛杉磯 D",
+    "商務艙 D",
+    "商務艙標準 C",
+  ];
+  const fares = labels.map((label, id) => ({ label, id }));
+  assert.deepEqual(
+    strategyOptions(fares, "business").map((o) => o.id),
+    [4],
+  );
+  assert.deepEqual(
+    strategyOptions(fares, "business", { outbound: "U", inbound: "" }).map(
+      (o) => o.id,
+    ),
+    [0],
+  );
+  assert.deepEqual(
+    strategyOptions(fares, "economy").map((o) => o.id),
+    [2],
+  );
+});
+
+test("flexible plans retain valid economy and D alternatives even when premium has the same points", () => {
+  for (const { id } of routes) {
+    const fares = oneWayOptions(id, defaultFarePreferences);
+    for (const pinned of ["", "A"]) {
+      const first = fares.filter((o) =>
+        pinned ? o.id === pinned : "LRQHNKVTYBM".includes(o.id),
+      );
+      const back = fares.filter((o) => "LRQHNKVTYBM".includes(o.id));
+      const catalog = eligibleOptions(
+        mixedCatalogOptions(id, pinned, "", true),
+        defaultFarePreferences,
+      );
+      const selected = strategyOptions(catalog, "economy", {
+        outbound: pinned,
+        inbound: "",
+      });
+      assert.deepEqual(
+        new Set(
+          selected.map(
+            (o) => o.outboundPoints + "/" + (o.points - o.outboundPoints),
+          ),
+        ),
+        new Set(
+          first.flatMap((a) => back.map((b) => a.points + "/" + b.points)),
+        ),
+        id,
+      );
+    }
+  }
 });

@@ -1,6 +1,10 @@
 import { rules } from "./month-engine.mjs";
-import { groupOptions, eligibleOptions } from "./fare-candidates.mjs?v=7";
-import { monthlyCredits } from "./trip-credit.mjs";
+import {
+  groupOptions,
+  eligibleOptions,
+  strategyOptions,
+} from "./fare-candidates.mjs?v=8";
+import { monthlyCredits } from "./trip-credit.mjs?v=8";
 
 function index(month) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw Error("請選擇有效月份。");
@@ -394,6 +398,20 @@ function fitForMonth(groups, rows, target, at, prior, budget, maxExcess) {
   return winner;
 }
 
+function windowCredits(t, rows, plan, option) {
+  const credits = monthlyCredits(plan, option)
+    .map((c) => ({ month: index(c.month), points: c.points }))
+    .filter((c) => c.month >= t.now && c.month <= t.end);
+  return rows.map((_, i) => {
+    const month = t.now + i;
+    const start = effectiveStart(t, month);
+    return credits.reduce(
+      (sum, c) => sum + (c.month >= start && c.month <= month ? c.points : 0),
+      0,
+    );
+  });
+}
+
 function recommendFit(state, nowMonth) {
   const t = term(state, nowMonth);
   const base = forecast(state, nowMonth);
@@ -422,9 +440,6 @@ function recommendFit(state, nowMonth) {
       plan.options,
       !!plan.returnMonth && plan.returnMonth !== plan.month,
     ).map((o) => {
-      const credits = monthlyCredits(plan, o)
-        .map((c) => ({ month: index(c.month), points: c.points }))
-        .filter((c) => c.month >= t.now && c.month <= t.end);
       return {
         planId: plan.id,
         optionId: o.id,
@@ -432,16 +447,7 @@ function recommendFit(state, nowMonth) {
         count: 1,
         cash: o.price ?? 0,
         missing: o.price === null ? 1 : 0,
-        byMonth: rows.map((_, i) =>
-          credits.reduce(
-            (n, c) =>
-              n +
-              (c.month >= effectiveStart(t, t.now + i) && c.month <= t.now + i
-                ? c.points
-                : 0),
-            0,
-          ),
-        ),
+        byMonth: windowCredits(t, rows, plan, o),
       };
     });
     if (!plan.required)
@@ -550,6 +556,125 @@ function recommendFit(state, nowMonth) {
   return fitResult(state, nowMonth, basic);
 }
 
+// Each trip may use exactly one offer. For one given window the highest
+// possible total is the sum of its best offer from each trip in that window.
+function cabinCeiling(state, nowMonth, plans, base) {
+  const t = term(state, nowMonth);
+  const rows = base.trajectory;
+  const totals = rows.map((row) => row.total);
+  const choices = rows.map(() => []);
+  for (const plan of plans) {
+    const offers = plan.options
+      .map((option) => {
+        const credits = windowCredits(t, rows, plan, option);
+        return { option, credits, maximum: Math.max(0, ...credits) };
+      })
+      .filter((offer) => plan.required || offer.maximum > 0);
+    if (!offers.length) continue;
+    rows.forEach((_, i) => {
+      const best = offers.reduce((a, b) =>
+        b.credits[i] > a.credits[i] ||
+        (b.credits[i] === a.credits[i] && b.maximum > a.maximum)
+          ? b
+          : a,
+      );
+      totals[i] += best.credits[i];
+      choices[i].push({ planId: plan.id, optionId: best.option.id });
+    });
+  }
+  const peak = Math.max(...totals);
+  return { peak, picks: choices[totals.indexOf(peak)] ?? [] };
+}
+
+// Only D/D tickets and posted or booked points prove that the all-business
+// benchmark can qualify. Individually fixed non-D legs remain in the user's
+// actual forecast without contributing to this benchmark.
+function cabinRecommendation(state, nowMonth, strategy) {
+  const base = forecast(state, nowMonth);
+  const business = state.plans.map((plan) => {
+    const pinned = Object.values(plan.legSelection ?? {}).filter(Boolean);
+    const options = pinned.some((code) => code !== "D")
+      ? []
+      : strategyOptions(plan.options, "business");
+    return { ...plan, options };
+  });
+  const mixedAvailable =
+    !base.reason &&
+    (base.earliest !== null ||
+      cabinCeiling(state, nowMonth, business, base).peak >= base.target);
+  const effectiveStrategy =
+    strategy === "mixed" && !mixedAvailable ? "business" : strategy;
+  const candidates = state.plans.map((plan) => {
+    let options = strategyOptions(
+      plan.options,
+      effectiveStrategy,
+      plan.legSelection,
+    );
+    // Older manual plans with a single saved score identify a fixed trip even
+    // if their personal description does not identify a booking code.
+    if (!options.length && plan.fixedOffer) options = plan.options;
+    return { ...plan, options };
+  });
+  const unavailablePlanIds = candidates
+    .filter((plan) => plan.required && !plan.options.length)
+    .map((plan) => plan.id);
+  const plans = candidates.filter((plan) => plan.options.length);
+  const required = plans.filter((plan) => plan.required);
+  const requiredSuffice =
+    effectiveStrategy !== "mixed" &&
+    !base.reason &&
+    required.length > 0 &&
+    required.length < plans.length &&
+    (base.earliest !== null ||
+      cabinCeiling(state, nowMonth, required, base).peak >= base.target);
+  // These modes never rank offers by price, including ties between identical
+  // point allocations. Preserve entered prices on the actual saved tickets.
+  const unpriced = {
+    ...state,
+    plans: (requiredSuffice ? required : plans).map((plan) => ({
+      ...plan,
+      options: plan.options.map((option) => ({ ...option, price: null })),
+    })),
+  };
+  let result = recommendFit(unpriced, nowMonth);
+  if (!base.reason && result.reason === "no-plans") {
+    if (unavailablePlanIds.length) result = { ...result, reason: "no-options" };
+    else if (base.earliest)
+      result = fitResult(unpriced, nowMonth, emptyFitPath);
+  }
+  if (!result.reason && !result.reached && effectiveStrategy !== "mixed") {
+    const ceiling = cabinCeiling(state, nowMonth, plans, base);
+    const f = forecast(state, nowMonth, ceiling.picks);
+    result = {
+      ...result,
+      picks: ceiling.picks,
+      peak: f.peak,
+      peakMonth: f.peakMonth,
+      gap: f.target - f.peak,
+    };
+  }
+  let cost = 0;
+  const picks = result.picks.map((pick) => {
+    const offer = plans
+      .find((p) => p.id === pick.planId)
+      .options.find((o) => o.id === pick.optionId);
+    if (offer.price == null) cost = null;
+    else if (cost !== null) cost += offer.price;
+    return { ...pick, label: offer.label };
+  });
+  return {
+    ...result,
+    picks,
+    cost: result.reason ? null : cost,
+    incomplete: cost === null,
+    mixedAvailable,
+    unavailablePlanIds,
+    effectiveStrategy,
+    strategy: effectiveStrategy,
+    basis: effectiveStrategy,
+  };
+}
+
 // Compare real quotes when they achieve the best attainable result. If an
 // unpriced cabin can close a larger gap, advise on points alone. Using points
 // as the optimizer's objective minimizes the points bought across the whole
@@ -559,12 +684,15 @@ export function recommendPlanning(state, nowMonth, preferences) {
     .filter((plan) => inPlanningHorizon(plan, nowMonth))
     .map((plan) => ({
       ...plan,
+      fixedOffer: plan.cabinMode !== "auto" && plan.options.length === 1,
       options: eligibleOptions(plan.options, preferences),
     }));
   const filtered = {
     ...state,
     plans: plans.filter((p) => p.required || p.options.length),
   };
+  if (["business", "economy", "mixed"].includes(preferences?.strategy))
+    return cabinRecommendation(filtered, nowMonth, preferences.strategy);
   if (
     preferences?.strategy &&
     plans.length &&

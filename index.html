@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#f5f8f7" />
     <title>華航積分手帳｜晉級、續卡與訂票比較</title>
-    <link rel="stylesheet" href="./points.css?v=7" />
-    <link rel="stylesheet" href="./booking.css?v=7" />
+    <link rel="stylesheet" href="./points.css?v=8" />
+    <link rel="stylesheet" href="./booking.css?v=8" />
     <link rel="stylesheet" href="./forecast-chart.css?v=6" />
   </head>
   <body>
@@ -167,8 +167,15 @@
                   <option value="">選擇月份</option>
                 </select></label
               >
+              <label id="entryNameField" hidden
+                >行程名稱（選填）<input
+                  id="entryName"
+                  type="text"
+                  placeholder="例如：溫哥華"
+              /></label>
               <label
-                >當月總積分<input
+                ><span id="entryPointsLabel">當月總積分</span
+                ><input
                   id="entryPoints"
                   type="number"
                   min="0"
@@ -245,6 +252,6 @@
       </details>
     </main>
     <noscript>請開啟 JavaScript 以記錄積分及比較訂票選項。</noscript>
-    <script type="module" src="./points-app.mjs?v=7"></script>
+    <script type="module" src="./points-app.mjs?v=8"></script>
   </body>
 </html>

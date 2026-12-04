@@ -389,6 +389,33 @@ a {
   grid-template-columns: minmax(126px, 1.05fr) minmax(76px, 1fr) auto;
   max-width: 645px;
 }
+.ledger[data-tab="booked"] .core-fields {
+  grid-template-columns:
+    minmax(112px, 1fr) minmax(130px, 1.5fr) minmax(68px, 0.8fr)
+    auto;
+}
+.booked-record {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 9px;
+  border-block-end: 1px solid var(--line);
+  font-size: 0.84rem;
+}
+.booked-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.booked-leg {
+  margin-inline-start: 6px;
+  color: var(--muted);
+}
+.booked-points {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .primary,
 .subtle,
 .delete,
@@ -579,6 +606,12 @@ a {
   .core-fields {
     gap: 6px;
     grid-template-columns: minmax(108px, 1fr) minmax(67px, 0.75fr) auto;
+  }
+  .ledger[data-tab="booked"] .core-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  }
+  .ledger[data-tab="booked"] .core-fields .primary {
+    grid-column: auto;
   }
   .core-fields .primary {
     padding-inline: 9px;

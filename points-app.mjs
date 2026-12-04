@@ -1,11 +1,11 @@
-import { monthlyCredits } from "./trip-credit.mjs";
+import { bookedCredits } from "./trip-credit.mjs?v=8";
 import { rules, tierNames } from "./month-engine.mjs";
-import { forecast, recommendPlanning } from "./total-plan.mjs?v=7";
+import { forecast, recommendPlanning } from "./total-plan.mjs?v=8";
 import {
   formatGoalPercent,
   renderForecastChart,
 } from "./forecast-chart.mjs?v=6";
-import { renderBooking } from "./booking-ui.mjs?v=7";
+import { renderBooking } from "./booking-ui.mjs?v=8";
 import {
   KEY,
   fresh,
@@ -13,7 +13,7 @@ import {
   save,
   decodeImport,
   recover,
-} from "./planner-storage.mjs?v=7";
+} from "./planner-storage.mjs?v=8";
 import { V1_KEY, V2_KEY } from "./month-storage.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -67,6 +67,7 @@ let state = fresh(),
   tab = "past",
   now = thisMonth(),
   selected = now,
+  editingId = null,
   blocked = "";
 try {
   state = load(localStorage);
@@ -87,8 +88,14 @@ function notify(text) {
 }
 function commit(next) {
   if (blocked) throw Error(blocked);
+  // If a trip or balance no longer supports mixed cabins, save the fallback
+  // too. Earning more points unlocks the choice for the traveler again.
+  const recommendation = recommendPlanning(next, now, next.preferences);
+  const strategy = recommendation.effectiveStrategy;
+  if (strategy !== next.preferences.strategy)
+    next = { ...next, preferences: { ...next.preferences, strategy } };
   state = save(localStorage, next, state);
-  render();
+  render(recommendation);
 }
 function update(patch) {
   commit({ ...state, ...patch });
@@ -96,12 +103,17 @@ function update(patch) {
 function switchTab(value) {
   tab = value;
   selected = now;
+  editingId = null;
   $("entryError").textContent = "";
   render();
   notify(blocked);
 }
 function currentRow() {
-  return state.records.find((r) => r.kind === tab && r.month === selected);
+  return state.records.find(
+    (r) =>
+      r.kind === tab &&
+      (tab === "booked" ? r.id === editingId : r.month === selected),
+  );
 }
 function entryMonths() {
   const renewalFloor = shift(now, -24);
@@ -122,32 +134,38 @@ function entryMonths() {
     tab === "past" ? b.localeCompare(a) : a.localeCompare(b),
   );
 }
-function showEditor() {
+function showEditor(refreshMonths = true) {
   if (tab === "planned") return;
-  const allowed = entryMonths();
-  if (!allowed.includes(selected)) selected = now;
-  selectMonths($("entryMonth"), allowed, selected, false);
+  if (refreshMonths) {
+    const allowed = entryMonths();
+    if (!allowed.includes(selected)) selected = now;
+    selectMonths($("entryMonth"), allowed, selected, false);
+  }
   const row = currentRow();
+  const booked = tab === "booked";
+  $("entryNameField").hidden = !booked;
+  $("entryName").value = row?.name ?? "";
+  $("entryPointsLabel").textContent = booked ? "這筆積分" : "當月總積分";
   $("entryPoints").value = row ? row.points : "";
-  $("entrySave").textContent = row ? "更新積分" : "儲存積分";
+  $("entrySave").textContent = booked
+    ? row
+      ? "更新行程"
+      : "新增行程"
+    : row
+      ? "更新積分"
+      : "儲存積分";
   $("deleteEdit").hidden = !row;
-  $("cancelEdit").hidden = true;
+  $("cancelEdit").hidden = !booked || !row;
 }
 function book(planId, optionId) {
   const plan = state.plans.find((p) => p.id === planId),
     offer = plan?.options.find((o) => o.id === optionId);
   if (!plan || !offer) throw Error("這個訂票方案已變更，請重新選取。");
-  const credits = monthlyCredits(plan, offer);
-  const records = [...state.records];
-  for (const { month, points } of credits) {
-    const i = records.findIndex(
-      (r) => r.kind === "booked" && r.month === month,
-    );
-    if (i < 0)
-      records.push({ id: crypto.randomUUID(), kind: "booked", month, points });
-    else records[i] = { ...records[i], points: records[i].points + points };
-  }
-  update({ plans: state.plans.filter((p) => p.id !== planId), records });
+  const credits = bookedCredits(plan, offer);
+  update({
+    plans: state.plans.filter((p) => p.id !== planId),
+    records: [...state.records, ...credits],
+  });
   notify(
     "已轉為已訂 · " +
       credits
@@ -163,6 +181,7 @@ function post(record) {
   if (
     !confirm(
       "確認 " +
+        (record.name ? "「" + record.name + "」" : "") +
         fmt(record.points) +
         " 分已實際入帳？" +
         label(record.month) +
@@ -174,9 +193,9 @@ function post(record) {
     return;
   try {
     const row = {
-      ...record,
       id: existing?.id ?? record.id,
       kind: "past",
+      month: record.month,
       points,
     };
     update({
@@ -209,9 +228,9 @@ function ledger(recommendation) {
     });
     return;
   }
-  $("entryTitle").textContent =
-    tab === "past" ? "過去每月積分" : "已訂每月積分";
-  $("entryHelp").textContent = "選月份，填整月合計。";
+  $("entryTitle").textContent = tab === "past" ? "過去每月積分" : "已訂行程";
+  $("entryHelp").textContent =
+    tab === "past" ? "選月份，填整月合計。" : "同月可分筆新增。";
   const rows = state.records
     .filter((r) => r.kind === tab)
     .sort((a, b) =>
@@ -223,33 +242,67 @@ function ledger(recommendation) {
   list.replaceChildren();
   $("empty").hidden = !!rows.length;
   $("empty").textContent =
-    tab === "past" ? "尚未加入已入帳月份。" : "尚未加入已訂月份。";
+    tab === "past" ? "尚未加入已入帳月份。" : "尚未加入已訂行程。";
   $("listSummary").textContent = "";
-  for (const [index, r] of rows.entries()) {
+  const months = new Map();
+  for (const row of rows) {
+    if (!months.has(row.month)) months.set(row.month, []);
+    months.get(row.month).push(row);
+  }
+  for (const [index, [month, entries]] of [...months].entries()) {
     const item = element("section", "month-group");
     item.classList.toggle("month-alternate", index % 2 === 1);
     const head = element("div", "month-head");
+    const sum = entries.reduce((n, row) => n + row.points, 0);
     head.append(
-      element("h3", "", label(r.month)),
-      element("b", "month-sum", fmt(r.points) + " 分"),
+      element("h3", "", label(month)),
+      element("b", "month-sum", fmt(sum) + " 分"),
     );
-    const actions = element("div", "month-actions");
-    if (tab === "booked" && r.month <= now)
-      actions.append(button("轉已入帳", () => post(r)));
-    actions.append(
-      button(
-        "編輯",
-        () => {
-          selected = r.month;
-          showEditor();
-          $("entryPoints").focus();
-          $("entryPoints").select();
-        },
-        "編輯 " + label(r.month),
-      ),
-    );
-    head.append(actions);
     item.append(head);
+    for (const [number, row] of entries.entries()) {
+      const booked = tab === "booked";
+      const title =
+        row.name ||
+        (entries.length === 1 ? "已訂行程" : "已訂行程 " + (number + 1));
+      const detail = booked ? element("div", "booked-record") : head;
+      if (booked) {
+        const text = element("span", "booked-name", title);
+        if (row.leg)
+          text.append(
+            element(
+              "small",
+              "booked-leg",
+              row.leg === "outbound" ? "去程" : "回程",
+            ),
+          );
+        detail.append(
+          text,
+          element("span", "booked-points", fmt(row.points) + " 分"),
+        );
+      }
+      const actions = element("div", "month-actions");
+      if (booked && row.month <= now)
+        actions.append(
+          button("轉已入帳", () => post(row), "將" + title + "轉已入帳"),
+        );
+      actions.append(
+        button(
+          "編輯",
+          () => {
+            selected = row.month;
+            editingId = row.id;
+            $("entryError").textContent = "";
+            showEditor();
+            const field = booked ? $("entryName") : $("entryPoints");
+            field.focus();
+            field.select();
+          },
+          "編輯 " + label(month) + (booked ? " " + title : ""),
+        ),
+      );
+      detail.append(actions);
+      if (booked) item.append(detail);
+    }
     list.append(item);
   }
   showEditor();
@@ -305,11 +358,10 @@ function showProgress(row, projection, peakRow, hasData) {
   );
 }
 
-function render() {
+function render(updatedRecommendation) {
   if (projectionCache?.state !== state || projectionCache.now !== now) {
-    const recommendation = state.plans.length
-      ? recommendPlanning(state, now, state.preferences)
-      : null;
+    const recommendation =
+      updatedRecommendation ?? recommendPlanning(state, now, state.preferences);
     const projection = forecast(state, now, recommendation?.picks);
     // If peaks tie, show the one that includes the most future points.
     const peakRow = projection.trajectory.reduce(
@@ -383,13 +435,17 @@ function render() {
 }
 function changePreferences(patch) {
   const enteredPoints = $("entryPoints").value;
+  const enteredName = $("entryName").value;
   try {
     update({ preferences: { ...state.preferences, ...patch } });
   } catch (error) {
     render();
     notify(error.message);
   }
-  if (tab !== "planned") $("entryPoints").value = enteredPoints;
+  if (tab !== "planned") {
+    $("entryPoints").value = enteredPoints;
+    $("entryName").value = enteredName;
+  }
 }
 for (const key of ["hideBusinessExceptD", "hideEconomyL"])
   $(key).onchange = () => changePreferences({ [key]: $(key).checked });
@@ -429,8 +485,14 @@ for (const id of ["tier", "mode", "memberStart", "memberEnd"])
 $("entryMonth").onchange = (e) => {
   selected = e.target.value;
   $("entryError").textContent = "";
+  // Leave the active native picker in place. Booked drafts can move month
+  // without clearing the name or points the user has already entered.
+  if (tab === "past") showEditor(false);
+};
+$("cancelEdit").onclick = () => {
+  editingId = null;
+  $("entryError").textContent = "";
   showEditor();
-  $("entryPoints").focus();
 };
 $("entryForm").onsubmit = (e) => {
   e.preventDefault();
@@ -439,21 +501,25 @@ $("entryForm").onsubmit = (e) => {
     const old = currentRow(),
       points = $("entryPoints").valueAsNumber,
       month = selected;
+    const tripName = $("entryName").value.trim();
     const row = {
       id: old?.id ?? crypto.randomUUID(),
       kind: tab,
       month,
       points,
+      ...(tab === "booked" && tripName ? { name: tripName } : {}),
+      ...(old?.leg ? { leg: old.leg } : {}),
     };
     commit({
       ...state,
-      records: [...state.records.filter((r) => r !== old), row],
+      records: old
+        ? state.records.map((r) => (r === old ? row : r))
+        : [...state.records, row],
     });
-    const next = shift(month, tab === "past" ? -1 : 1);
-    if (!old && entryMonths().includes(next)) {
-      selected = next;
-      showEditor();
-    }
+    editingId = null;
+    const next = shift(month, -1);
+    if (tab === "past" && !old && entryMonths().includes(next)) selected = next;
+    showEditor();
     $("entryError").textContent = "";
     $("entryPoints").focus();
     notify(label(month) + " 已儲存。");
@@ -465,11 +531,20 @@ $("deleteEdit").onclick = () => {
   const row = currentRow();
   if (
     !row ||
-    !confirm("刪除 " + label(row.month) + " 的 " + fmt(row.points) + " 分？")
+    !confirm(
+      "刪除 " +
+        label(row.month) +
+        (row.name ? "「" + row.name + "」" : "") +
+        " 的 " +
+        fmt(row.points) +
+        " 分？",
+    )
   )
     return;
   try {
     update({ records: state.records.filter((r) => r !== row) });
+    editingId = null;
+    showEditor();
     notify("已刪除。");
   } catch (e) {
     notify(e.message);
@@ -536,6 +611,7 @@ window.addEventListener("storage", (e) => {
   try {
     state = load(localStorage);
     blocked = "";
+    editingId = null;
     resetPlanner();
     render();
     notify("已同步其他分頁。");

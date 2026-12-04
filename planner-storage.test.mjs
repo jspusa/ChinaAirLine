@@ -10,6 +10,9 @@ import {
 } from "./planner-storage.mjs";
 import { V1_KEY, V2_KEY, freshState } from "./month-storage.mjs";
 import { emptyState } from "./model.mjs";
+import { bookedCredits } from "./trip-credit.mjs";
+import { mixedCatalogOptions, strategyOptions } from "./fare-candidates.mjs";
+import { forecast } from "./total-plan.mjs";
 function store(seed = {}) {
   const d = new Map(Object.entries(seed));
   return {
@@ -296,12 +299,12 @@ test("cabin visibility and planning priority persist without editing any saved f
   assert.deepEqual(state.preferences, {
     hideBusinessExceptD: true,
     hideEconomyL: true,
-    strategy: "fit",
+    strategy: "business",
   });
   const preferences = {
     hideBusinessExceptD: false,
     hideEconomyL: false,
-    strategy: "price",
+    strategy: "mixed",
   };
   save(local, { ...state, preferences }, state);
   assert.deepEqual(load(local).preferences, preferences);
@@ -315,4 +318,234 @@ test("cabin visibility and planning priority persist without editing any saved f
       decodeImport({ ...state, preferences: { ...preferences, ...patch } }),
     );
   }
+});
+
+test("v5 preferences migrate to business while names and multiple bookings persist under v6", () => {
+  const old = {
+    ...fresh(),
+    version: 5,
+    records: [
+      { id: "old", kind: "booked", month: "2027-01", points: 24 },
+      { id: "posted", kind: "past", month: "2026-12", points: 30 },
+    ],
+  };
+  for (const strategy of ["fit", "price", undefined]) {
+    old.preferences = {
+      hideBusinessExceptD: false,
+      hideEconomyL: true,
+      strategy,
+    };
+    const local = store({ [KEY]: JSON.stringify(old) });
+    const migrated = load(local);
+    assert.equal(migrated.version, 6);
+    assert.deepEqual(migrated.preferences, {
+      hideBusinessExceptD: false,
+      hideEconomyL: true,
+      strategy: "business",
+    });
+    assert.deepEqual(migrated.records, old.records);
+    for (const newStrategy of ["business", "economy", "mixed"]) {
+      const preference = { ...migrated.preferences, strategy: newStrategy };
+      assert.deepEqual(
+        decodeImport({ ...migrated, preferences: preference }).preferences,
+        preference,
+      );
+    }
+    const records = [
+      ...migrated.records,
+      {
+        id: "named",
+        kind: "booked",
+        month: "2027-01",
+        points: 91,
+        name: "溫哥華",
+      },
+      { id: "another", kind: "booked", month: "2027-01", points: 60 },
+    ];
+    const saved = save(local, { ...migrated, records }, migrated);
+    assert.deepEqual(load(local).records, records);
+    assert.deepEqual(decodeImport(local.getItem(KEY)), saved);
+    assert.throws(() => save(local, migrated, migrated), /分頁/);
+    assert.deepEqual(load(local), saved);
+    assert.throws(
+      () =>
+        decodeImport({
+          ...saved,
+          records: [...records, { ...records[1], id: "dup" }],
+        }),
+      /重複/,
+    );
+    assert.throws(
+      () => decodeImport({ ...saved, records: [{ ...records[0], name: 8 }] }),
+      /名稱/,
+    );
+  }
+});
+
+test("converting a booked trip preserves other same-month entries and rolls each named leg independently", () => {
+  const baseline = fresh();
+  baseline.records = [
+    { id: "prior", kind: "booked", month: "2027-01", points: 32, name: "東京" },
+    { id: "past", kind: "past", month: "2026-02", points: 100 },
+  ];
+  const plan = {
+    ...onePlan(),
+    month: "2027-01",
+    returnMonth: "2027-02",
+    name: "溫哥華",
+    options: [
+      { id: "au", label: "A/U", points: 190, outboundPoints: 90, price: null },
+    ],
+  };
+  let id = 0;
+  const credits = bookedCredits(plan, plan.options[0], () => "book" + ++id);
+  const booked = decodeImport({
+    ...baseline,
+    records: [...baseline.records, ...credits],
+  });
+  assert.deepEqual(
+    credits.map((r) => [r.name, r.leg, r.month, r.points]),
+    [
+      ["溫哥華", "outbound", "2027-01", 90],
+      ["溫哥華", "inbound", "2027-02", 100],
+    ],
+  );
+  const f = forecast(booked, "2026-12");
+  assert.deepEqual(
+    f.trajectory.slice(1, 3).map((r) => [r.earned, r.booked, r.total]),
+    [
+      [100, 122, 222],
+      [0, 222, 222],
+    ],
+  );
+  assert.deepEqual(
+    bookedCredits(
+      { ...plan, returnMonth: plan.month },
+      plan.options[0],
+      () => "one",
+    ),
+    [
+      {
+        id: "one",
+        kind: "booked",
+        month: plan.month,
+        points: 190,
+        name: "溫哥華",
+      },
+    ],
+  );
+});
+
+test("old complete flexible routes gain the missing economy leg without changing personal quotes", () => {
+  const old = mixedCatalogOptions("HAN", "A", "", true, ["mixed"]).map(
+    (o, i) => ({ ...o, id: "ticket" + i, price: 12000 + i }),
+  );
+  const trip = {
+    id: "trip",
+    month: "2027-01",
+    returnMonth: "2027-02",
+    cabinMode: "auto",
+    name: "河內",
+    destination: "HAN",
+    legSelection: { outbound: "A", inbound: "" },
+    required: true,
+    options: old,
+  };
+  const backup = {
+    ...fresh(),
+    version: 5,
+    preferences: { strategy: "fit" },
+    plans: [trip],
+  };
+  const {
+    plans: [migrated],
+  } = decodeImport(backup);
+  assert.deepEqual(migrated.options.slice(0, old.length), old);
+  const economy = strategyOptions(
+    migrated.options,
+    "economy",
+    trip.legSelection,
+  );
+  const added = economy.find((o) => o.outboundPoints === 18 && o.points === 34);
+  assert.equal(added.price, null);
+  const local = store({ [KEY]: JSON.stringify(backup) });
+  const loaded = load(local);
+  assert.deepEqual(loaded.plans[0], migrated);
+  save(local, loaded, loaded);
+  assert.deepEqual(load(local), loaded);
+  const customTrip = { ...trip, options: [old[0]] };
+  assert.deepEqual(decodeImport({ ...backup, plans: [customTrip] }).plans, [
+    customTrip,
+  ]);
+});
+
+test("v1 restores names per booked trip, splitting cross-month legs and respecting posted or missing legs", () => {
+  const data = legacy();
+  data.trips = [
+    trip("single", "ticketed", { city: "河內" }),
+    trip("away", "ticketed", { city: "溫哥華", inDate: "2024-03-02" }),
+    trip("partial", "ticketed", {
+      city: "東京",
+      outPosted: true,
+      inDate: "2024-03-06",
+    }),
+    trip("undated", "ticketed", { city: "西雅圖", inDate: "" }),
+    trip("done", "posted", { city: "大阪" }),
+    trip("pending", "planned", { city: "福岡" }),
+  ];
+  const raw = JSON.stringify(data);
+  const ui = load(store({ [V1_KEY]: raw }));
+  assert.deepEqual(decodeImport(raw), ui);
+  assert.deepEqual(
+    ui.records
+      .filter((r) => r.kind === "booked")
+      .map((r) => [r.name, r.leg, r.month, r.points]),
+    [
+      ["河內", undefined, "2024-02", 70],
+      ["溫哥華", "outbound", "2024-02", 30],
+      ["溫哥華", "inbound", "2024-03", 40],
+      ["東京", "inbound", "2024-03", 40],
+      ["西雅圖", "outbound", "2024-02", 30],
+    ],
+  );
+  assert.deepEqual(
+    ui.records.filter((r) => r.kind === "past").map((r) => [r.month, r.points]),
+    [["2024-02", 100]],
+  );
+  assert.deepEqual(
+    ui.plans.map((p) => p.name),
+    ["福岡"],
+  );
+  assert.match(ui.migrationNotice, /1 個已訂或已入帳航段缺少月份/);
+  assert.deepEqual(decodeImport(JSON.stringify(ui)), ui);
+});
+
+test("v2 imports separate same-month booked entries and stable IDs even when one resembles a posted month ID", () => {
+  const data = freshState();
+  const month = "2024-02";
+  data.records = [
+    { id: "a", kind: "past", month, points: 65 },
+    {
+      id: "month/past/2024-02",
+      kind: "booked",
+      month,
+      points: 50,
+      name: "東京",
+    },
+    { id: "b", kind: "booked", month, points: 40 },
+  ];
+  const raw = JSON.stringify(data);
+  const local = store({ [V2_KEY]: raw });
+  const state = load(local);
+  assert.deepEqual(
+    state.records.map((r) => [r.kind, r.name, r.points]),
+    [
+      ["past", undefined, 65],
+      ["booked", "東京", 50],
+      ["booked", undefined, 40],
+    ],
+  );
+  assert.equal(new Set(state.records.map((r) => r.id)).size, 3);
+  assert.deepEqual(decodeImport(raw), state);
+  assert.deepEqual(load(local), state);
 });

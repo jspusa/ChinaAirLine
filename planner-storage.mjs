@@ -8,9 +8,10 @@ import {
 } from "./month-storage.mjs";
 
 import {
+  additionalStrategyFares,
   defaultFarePreferences,
   fareFamilies,
-} from "./fare-candidates.mjs?v=7";
+} from "./fare-candidates.mjs?v=8";
 
 export const KEY = "ci-flight-journal.v3";
 const tiers = new Set(["dynasty", "gold", "emerald", "paragon"]);
@@ -88,18 +89,22 @@ function readLegSelection(plan) {
   }
   return parsed;
 }
-function readPreferences(value = {}) {
+function readPreferences(value = {}, version) {
   if (!value || typeof value !== "object" || Array.isArray(value))
     fail("規劃偏好設定格式有誤。");
   const {
     hideBusinessExceptD = defaultFarePreferences.hideBusinessExceptD,
     hideEconomyL = defaultFarePreferences.hideEconomyL,
-    strategy = "fit",
+    strategy: storedStrategy = "business",
   } = value;
+  const strategy =
+    version < 6 && ["fit", "price"].includes(storedStrategy)
+      ? "business"
+      : storedStrategy;
   if (
     typeof hideBusinessExceptD !== "boolean" ||
     typeof hideEconomyL !== "boolean" ||
-    !["fit", "price"].includes(strategy)
+    !["business", "economy", "mixed"].includes(strategy)
   )
     fail("艙等顯示或訂票建議設定有誤。");
   return { hideBusinessExceptD, hideEconomyL, strategy };
@@ -107,7 +112,7 @@ function readPreferences(value = {}) {
 function validate(data) {
   if (
     !data ||
-    ![3, 4, 5].includes(data.version) ||
+    ![3, 4, 5, 6].includes(data.version) ||
     !tiers.has(data.tier) ||
     !modes.has(data.mode) ||
     !Array.isArray(data.records) ||
@@ -128,8 +133,21 @@ function validate(data) {
     if (!row || !kinds.has(row.kind) || !isMonth(row.month))
       fail("紀錄的分類或月份有誤。");
     const ref = row.kind + "/" + row.month;
-    if (months.has(ref)) fail("同一分類的月份總分重複。");
-    months.add(ref);
+    if (row.kind === "past" || data.version < 6) {
+      if (months.has(ref)) fail("同一分類的月份總分重複。");
+      months.add(ref);
+    }
+    if (
+      row.kind === "booked" &&
+      row.name !== undefined &&
+      typeof row.name !== "string"
+    )
+      fail("已訂行程名稱格式有誤。");
+    if (
+      row.leg !== undefined &&
+      (row.kind !== "booked" || !["outbound", "inbound"].includes(row.leg))
+    )
+      fail("已訂行程的去回程標記有誤。");
     const points = amount(row.points, "積分");
     total += points;
     return {
@@ -137,6 +155,10 @@ function validate(data) {
       kind: row.kind,
       month: row.month,
       points,
+      ...(row.kind === "booked" && row.name?.trim()
+        ? { name: row.name.trim() }
+        : {}),
+      ...(row.leg ? { leg: row.leg } : {}),
     };
   });
   const plans = data.plans.map((plan) => {
@@ -163,8 +185,6 @@ function validate(data) {
       fail("回程月份不可早於去程月份，請重新選擇。");
     const legSelection = readLegSelection(plan);
     const id = uniqueId(plan.id, ids);
-    let maxPoints = 0,
-      maxCost = 0;
     const options = plan.options.map((option) => {
       if (!option) fail("票種資料缺漏。");
       const points = amount(option.points, "票種積分");
@@ -174,8 +194,6 @@ function validate(data) {
         if (outboundPoints > points) fail("去程積分不可超過來回合計。");
       }
       const price = option.price === null ? null : amount(option.price, "票價");
-      maxPoints = Math.max(maxPoints, points);
-      maxCost = Math.max(maxCost, price ?? 0);
       return {
         id: uniqueId(option.id, ids),
         label: name(option.label, "票種名稱"),
@@ -184,8 +202,6 @@ function validate(data) {
         price,
       };
     });
-    total += maxPoints;
-    cost += maxCost;
     return {
       id,
       month: plan.month,
@@ -200,11 +216,38 @@ function validate(data) {
       options,
     };
   });
+  for (const plan of plans) {
+    if (data.version < 6) {
+      for (const fare of additionalStrategyFares(plan)) {
+        // Decoding the same backup must yield the same IDs for multi-tab saves.
+        let id = plan.id + "/v6/" + fare.label;
+        while (ids.has(id)) id += "+";
+        ids.add(id);
+        plan.options.push({
+          id,
+          label: fare.label,
+          ...(fare.outboundPoints === undefined
+            ? {}
+            : { outboundPoints: fare.outboundPoints }),
+          points: fare.points,
+          price: fare.price,
+        });
+      }
+    }
+    let maxPoints = 0,
+      maxCost = 0;
+    for (const offer of plan.options) {
+      maxPoints = Math.max(maxPoints, offer.points);
+      maxCost = Math.max(maxCost, offer.price ?? 0);
+    }
+    total += maxPoints;
+    cost += maxCost;
+  }
   if (!Number.isSafeInteger(total) || !Number.isSafeInteger(cost))
     fail("合計超過可計算範圍。");
   return {
-    version: 5,
-    preferences: readPreferences(data.preferences),
+    version: 6,
+    preferences: readPreferences(data.preferences, data.version),
     tier: data.tier,
     mode: data.mode,
     memberStart,
@@ -216,22 +259,55 @@ function validate(data) {
 }
 export function fresh() {
   const defaults = freshV2();
-  return validate({ ...defaults, version: 5, plans: [] });
+  return validate({ ...defaults, version: 6, plans: [] });
 }
 function migrate(data) {
   const legacy = readLegacy(data);
-  const byMonth = new Map();
+  // readLegacy owns the posted/booked classification and skips undated legs.
+  // Only attach itinerary metadata to credits it actually returned.
+  const bookingDetails = new Map();
+  if (data.baseline) {
+    for (const trip of data.trips)
+      for (const [leg, direction] of [
+        ["out", "outbound"],
+        ["in", "inbound"],
+      ])
+        bookingDetails.set("trip:" + leg + ":" + trip.id, {
+          tripId: trip.id,
+          name: trip.city,
+          leg: direction,
+        });
+  } else {
+    for (const row of data.records)
+      if (row.kind === "booked" && typeof row.name === "string")
+        bookingDetails.set(row.id, { name: row.name });
+  }
+  const records = new Map();
   for (const row of legacy.records) {
-    const id = "month/" + row.kind + "/" + row.month;
-    const previous = byMonth.get(id);
-    if (previous) previous.points += row.points;
-    else
-      byMonth.set(id, {
+    const detail =
+      row.kind === "booked" ? bookingDetails.get(row.id) : undefined;
+    // V2's monthly entries are separate transactions. V1's two ticketed legs
+    // can share one entry only when both belong to the same trip and month.
+    const id =
+      row.kind === "past"
+        ? "month/past/" + row.month
+        : detail?.tripId
+          ? "booked/" + detail.tripId + "/" + row.month
+          : "booked/" + row.id;
+    const previous = records.get(id);
+    if (previous) {
+      previous.points += row.points;
+      delete previous.leg;
+    } else {
+      records.set(id, {
         id,
         kind: row.kind,
         month: row.month,
         points: row.points,
+        ...(detail?.name ? { name: detail.name } : {}),
+        ...(detail?.leg ? { leg: detail.leg } : {}),
       });
+    }
   }
   const plans = [];
   let missingPlanMonth = 0;
@@ -311,15 +387,15 @@ function migrate(data) {
   }
   return validate({
     ...legacy,
-    version: 5,
-    records: [...byMonth.values()],
+    version: 6,
+    records: [...records.values()],
     plans,
     migrationNotice: notice,
   });
 }
 export function decodeImport(raw) {
   const data = json(raw);
-  return [3, 4, 5].includes(data?.version) ? validate(data) : migrate(data);
+  return [3, 4, 5, 6].includes(data?.version) ? validate(data) : migrate(data);
 }
 function read(storage, key) {
   try {

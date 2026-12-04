@@ -78,49 +78,91 @@ export function chineseFareLabel(label) {
 
 // Match whole, known booking labels only. A personal quote can contain an
 // airport code or a letter such as C without being a business-class fare.
-const familyByLabel = new Map();
+const codesByLabel = new Map();
 for (const family of fareFamilies) {
   for (const label of [family.id, family.name, family.label])
-    familyByLabel.set(label, family.id);
+    codesByLabel.set(label, family.id);
   for (const code of family.id) {
-    familyByLabel.set(code, family.id);
-    familyByLabel.set(family.name + " " + code, family.id);
+    codesByLabel.set(code, code);
+    codesByLabel.set(family.name + " " + code, code);
   }
 }
 
-function allowedLeg(leg, preferences) {
+function bookingCodes(leg) {
   const name = leg.trim().replace(/^(去程|回程)\s*/, "");
-  // Also accept a complete cabin and code without the fare-family name.
-  // Confirm the cabin matches CI's code before treating it as a fare label.
-  const cabin = /^(商務艙|豪華經濟艙|經濟艙)\s*([A-Z])(?:\s*艙)?$/.exec(name);
-  let key = name;
-  if (cabin) {
-    const [, cabinName, code] = cabin;
-    if (code === "G" && cabinName === "經濟艙") return false;
-    if (oldLabels.get(code)?.startsWith(cabinName)) key = code;
-  }
-  const label = oldLabels.get(key) ?? key.replace(/^([A-Z])\s*艙$/, "$1");
-  return (
-    !groupLabels.has(label) &&
-    !hiddenFamily(familyByLabel.get(label), preferences)
+  if (groupLabels.has(name)) return "G";
+  const label = oldLabels.get(name) ?? name;
+  const known = codesByLabel.get(label);
+  if (known) return known;
+  // Old backups may use "商務艙 D", an exact "H 艙", or a subset such as
+  // "經濟艙基本 Q/H". Accept complete, consistent fare labels only.
+  const match =
+    /^(?:(商務艙|豪華經濟艙|經濟艙)(特惠|基本|標準|靈活|團體)?\s*)?([A-Z](?:\/[A-Z])*)(?:\s*艙)?$/.exec(
+      label,
+    );
+  if (!match) return null;
+  const [, cabin, familyName, tokens] = match;
+  const codes = tokens.replaceAll("/", "");
+  if (codes === "G" && (!cabin || cabin === "經濟艙")) return "G";
+  const family = fareFamilies.find((f) =>
+    [...codes].every((c) => f.id.includes(c)),
   );
+  if (
+    !family ||
+    (cabin && !family.name.startsWith(cabin)) ||
+    (familyName && family.name !== cabin + familyName)
+  )
+    return null;
+  return codes;
 }
 
-export function eligibleOptions(options, preferences) {
+function filterAlternatives(options, matches) {
   return options.flatMap((offer) => {
     if (isGroupFare(offer.label)) return [];
     const label = chineseFareLabel(offer.label);
     const alternatives = label.split(/／(?!\s*回程)/);
-    const allowed = alternatives.filter((alternative) =>
-      alternative
-        .split(/(?:、|／|\/)\s*(?=回程)/)
-        .every((leg) => allowedLeg(leg, preferences)),
-    );
+    const allowed = alternatives.filter((choice) => {
+      const [outbound, inbound = outbound] =
+        choice.split(/(?:、|／|\/)\s*(?=回程)/);
+      return matches(bookingCodes(outbound), bookingCodes(inbound));
+    });
     if (!allowed.length) return [];
     return allowed.length === alternatives.length
       ? [offer]
       : [{ ...offer, label: allowed.join("／") }];
   });
+}
+
+export function eligibleOptions(options, preferences) {
+  const allowed = (codes) => codes !== "G" && !hiddenFamily(codes, preferences);
+  return filterAlternatives(
+    options,
+    (out, back) => allowed(out) && allowed(back),
+  );
+}
+
+const economyCodes = "LRQHNKVTYBM";
+
+function matchesStrategy(codes, strategy, pinned) {
+  if (codes === "G") return false;
+  if (pinned)
+    return !!codes && [...codes].some((code) => pinned.includes(code));
+  if (strategy === "mixed") return true;
+  if (!codes) return false;
+  return strategy === "business"
+    ? codes === "D"
+    : [...codes].every((code) => economyCodes.includes(code));
+}
+
+// One offer can name several cabins worth identical points. Return the actual
+// matching alternatives and retain its ID and both leg credits for booking.
+export function strategyOptions(options, strategy, legSelection = {}) {
+  return filterAlternatives(
+    options,
+    (out, back) =>
+      matchesStrategy(out, strategy, legSelection?.outbound) &&
+      matchesStrategy(back, strategy, legSelection?.inbound),
+  );
 }
 
 // Multiple real quotes may use different codes in the same fare family.
@@ -312,12 +354,17 @@ export function mixedOptions(
   inbound = "",
   splitMonths = false,
   preferences,
+  strategy = "mixed",
 ) {
   const fares = oneWayOptions(routeId, preferences);
-  const returnChoices = legChoices(fares, inbound);
+  const choices = (pinned) =>
+    legChoices(fares, pinned).filter((fare) =>
+      matchesStrategy(fare.id, strategy, pinned),
+    );
+  const returnChoices = choices(inbound);
   const rank = new Map(fares.map((fare, i) => [fare.id, i]));
   const totals = new Map();
-  for (const out of legChoices(fares, outbound)) {
+  for (const out of choices(outbound)) {
     for (const back of returnChoices) {
       const points = out.points + back.points;
       const difference = Math.abs(rank.get(out.id) - rank.get(back.id));
@@ -346,27 +393,56 @@ export function mixedOptions(
     }));
 }
 
-// Save one representative for every point allocation and visibility setting.
-// This keeps an allowed alternative available if the original representative
-// disappears when the user hides a cabin. Editing settings never rewrites a quote.
+// Keep the representatives each strategy can actually sell, even when an
+// economy and a premium economy fare earn exactly the same points.
 export function mixedCatalogOptions(
   routeId,
   outbound = "",
   inbound = "",
   splitMonths = false,
+  strategies = ["mixed", "business", "economy"],
 ) {
   const catalog = new Map();
   for (const hideBusinessExceptD of [false, true]) {
     for (const hideEconomyL of [false, true]) {
-      const options = mixedOptions(routeId, outbound, inbound, splitMonths, {
-        hideBusinessExceptD,
-        hideEconomyL,
-      });
-      for (const option of options) catalog.set(option.label, option);
+      for (const strategy of strategies) {
+        const options = mixedOptions(
+          routeId,
+          outbound,
+          inbound,
+          splitMonths,
+          { hideBusinessExceptD, hideEconomyL },
+          strategy,
+        );
+        for (const option of options) catalog.set(option.label, option);
+      }
     }
   }
   return [...catalog.values()].sort(
     (a, b) =>
       a.points - b.points || (a.outboundPoints ?? 0) - (b.outboundPoints ?? 0),
+  );
+}
+
+// Older automatic catalogs represented each score using the unrestricted
+// strategy. Expand only a complete, recognizable catalog. Custom or pinned
+// quotes keep the options the traveler saved.
+export function additionalStrategyFares(plan) {
+  const legs = plan.legSelection;
+  if (plan.cabinMode !== "auto" || !legs || (legs.outbound && legs.inbound))
+    return [];
+  const args = [
+    plan.destination,
+    legs.outbound,
+    legs.inbound,
+    !!plan.returnMonth && plan.returnMonth !== plan.month,
+  ];
+  const savedLabels = new Set(
+    plan.options.map((o) => chineseFareLabel(o.label)),
+  );
+  const old = mixedCatalogOptions(...args, ["mixed"]);
+  if (!old.length || !old.every((o) => savedLabels.has(o.label))) return [];
+  return mixedCatalogOptions(...args, ["business", "economy"]).filter(
+    (o) => !savedLabels.has(o.label),
   );
 }
