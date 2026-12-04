@@ -153,6 +153,26 @@ test("v3 keeps quoted zero distinct from unknown price and blocks malformed or c
     assert.deepEqual(load(s), got);
   }
 });
+test("undecided cabins keep their route and comparison choices on reload and import", () => {
+  const state = fresh();
+  const source = onePlan();
+  const automatic = { ...source, destination: "NRT", cabinMode: "auto" };
+  state.plans = [automatic];
+  const local = store();
+  save(local, state);
+  assert.deepEqual(load(local).plans, [automatic]);
+  assert.deepEqual(decodeImport(JSON.stringify(state)).plans, [automatic]);
+  assert.throws(
+    () => decodeImport({ ...state, plans: [{ ...source, cabinMode: "auto" }] }),
+    /目的地/,
+  );
+  assert.throws(
+    () =>
+      decodeImport({ ...state, plans: [{ ...source, cabinMode: "invalid" }] }),
+    /艙等/,
+  );
+  assert.deepEqual(decodeImport({ ...state, plans: [source] }).plans, [source]);
+});
 test("recovery preserves exact source bytes, earlier recovery versions and untouched lower versions", () => {
   const raw = "bad \n v3",
     backup = "previous",

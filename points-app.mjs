@@ -1,6 +1,7 @@
 import { rules, tierNames } from "./month-engine.mjs";
-import { forecast, recommend } from "./total-plan.mjs";
-import { renderBooking } from "./booking-ui.mjs";
+import { forecast, recommendPlanning } from "./total-plan.mjs?v=4";
+import { renderForecastChart } from "./forecast-chart.mjs";
+import { renderBooking } from "./booking-ui.mjs?v=4";
 import {
   KEY,
   fresh,
@@ -8,7 +9,7 @@ import {
   save,
   decodeImport,
   recover,
-} from "./planner-storage.mjs";
+} from "./planner-storage.mjs?v=4";
 import { V1_KEY, V2_KEY } from "./month-storage.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -182,7 +183,7 @@ function post(record) {
     notify(e.message);
   }
 }
-function ledger() {
+function ledger(recommendation) {
   for (const [key, b] of Object.entries(tabs))
     b.setAttribute("aria-pressed", String(key === tab));
   const planned = tab === "planned";
@@ -192,7 +193,7 @@ function ledger() {
     renderBooking($("bookingRoot"), {
       state,
       nowMonth: now,
-      recommendation: recommend(state, now),
+      recommendation,
       onSave: (plans) => update({ plans }),
       onBook: book,
     });
@@ -214,12 +215,9 @@ function ledger() {
   $("empty").textContent =
     tab === "past" ? "尚未加入已入帳月份。" : "尚未加入已訂月份。";
   $("listSummary").textContent = "";
-  for (const r of rows) {
+  for (const [index, r] of rows.entries()) {
     const item = element("section", "month-group");
-    item.style.setProperty(
-      "--month-color",
-      "hsl(" + ((Number(r.month.slice(5)) * 89) % 360) + " 36% 40%)",
-    );
+    item.classList.toggle("month-alternate", index % 2 === 1);
     const head = element("div", "month-head");
     head.append(
       element("h3", "", label(r.month)),
@@ -246,26 +244,35 @@ function ledger() {
   }
   showEditor();
 }
-let projection;
-function trace() {
-  const root = $("forecastRows");
-  root.replaceChildren();
-  if (!$("forecastDetail").open || !projection) return;
-  for (const s of projection.trajectory) {
-    const tr = element("tr", "");
-    const gap = projection.target - s.total;
-    for (const text of [
-      label(s.month),
-      fmt(s.total),
-      gap <= 0 ? "★ 達標" : "差 " + fmt(gap) + " 分",
-    ])
-      tr.append(element("td", "", text));
-    root.append(tr);
-  }
-}
 function render() {
-  const p = forecast(state, now);
-  projection = p;
+  const recommendation =
+    tab === "planned" ? recommendPlanning(state, now) : null;
+  const selectedOptions = new Map(
+    (recommendation?.picks ?? []).map(({ planId, optionId }) => [
+      planId,
+      optionId,
+    ]),
+  );
+  const suggestedRecords = [];
+  for (const plan of state.plans) {
+    const optionId = selectedOptions.get(plan.id);
+    if (!optionId) continue;
+    const option = plan.options.find((candidate) => candidate.id === optionId);
+    if (option)
+      suggestedRecords.push({
+        kind: "booked",
+        month: plan.month,
+        points: option.points,
+      });
+  }
+  const preview = suggestedRecords.length > 0;
+  const hasData = state.records.length > 0 || preview;
+  const p = forecast(
+    preview
+      ? { ...state, records: [...state.records, ...suggestedRecords] }
+      : state,
+    now,
+  );
   $("tier").value = state.tier;
   $("mode").value = state.mode;
   for (const opt of $("mode").options)
@@ -306,21 +313,25 @@ function render() {
   $("forecastTitle").textContent = blocked
     ? "資料讀取未完成"
     : issues[p.reason] ||
-      (!state.records.length
+      (!hasData
         ? "待輸入"
         : p.current >= p.target
           ? "已達總分門檻"
           : p.earliest
             ? label(p.earliest)
             : "尚差 " + fmt(Math.max(0, p.target - p.peak)) + " 分");
-  $("forecastDetail").hidden = !p.trajectory.length || !state.records.length;
-  trace();
+  const earliestAhead = p.earliest && p.current < p.target;
+  $("forecastBasis").textContent =
+    (preview ? "採用建議" : "含已訂") + (earliestAhead ? "最快達標" : "預估");
+  $("forecastChart").querySelector("h3").textContent = preview
+    ? "逐月預估（含建議行程）"
+    : "逐月預估";
+  renderForecastChart($("forecastChart"), p, hasData);
   $("migrationNotice").hidden = !state.migrationNotice;
   $("migrationText").textContent = state.migrationNotice;
-  ledger();
+  ledger(recommendation);
 }
 for (const [key, b] of Object.entries(tabs)) b.onclick = () => switchTab(key);
-$("forecastDetail").ontoggle = trace;
 for (const id of ["tier", "mode", "memberStart", "memberEnd"])
   $(id).onchange = () => {
     const value = $(id).value;

@@ -6,6 +6,8 @@
   --surface: #fff;
   --paper: #fafaf8;
   --blue: #215a72;
+  --month-bg: #fff;
+  --month-color: #c3ccce;
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC",
     "Microsoft JhengHei", sans-serif;
@@ -91,7 +93,6 @@ a {
 .local-note,
 .hint,
 .period,
-.forecast-detail,
 .tools,
 .empty,
 .list-summary {
@@ -282,14 +283,17 @@ a {
   padding: 3px 0;
 }
 .month-group {
-  --month-color: #38748b;
-  --month-bg: #edf3f5;
-  margin-top: 12px;
+  margin-top: 4px;
+}
+.month-alternate {
+  --month-bg: #f2f6f6;
+  --month-color: #93aeb0;
 }
 .month-head {
   justify-content: space-between;
-  padding: 4px 8px;
-  border-left: 3px solid var(--month-color);
+  padding: 6px 9px;
+  background: var(--month-bg);
+  border-left: 2px solid var(--month-color);
 }
 .month-head h3,
 h3.month-head {
@@ -386,39 +390,6 @@ progress::-moz-progress-bar {
 .forecast-line output {
   color: #384b55;
   font-weight: 600;
-}
-.forecast-detail {
-  display: inline;
-  margin-left: 10px;
-  font-size: 0.77rem;
-}
-.forecast-detail > summary {
-  display: inline list-item;
-  white-space: nowrap;
-}
-.forecast-detail[open] {
-  display: block;
-  margin: 3px 0 0;
-}
-.table-scroll {
-  overflow-x: auto;
-}
-.forecast-detail table {
-  width: 100%;
-  font-size: 0.82rem;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-  margin: 6px 0;
-}
-.forecast-detail th,
-.forecast-detail td {
-  border-bottom: 1px solid var(--line);
-  text-align: right;
-  padding: 5px;
-}
-.forecast-detail th:first-child,
-.forecast-detail td:first-child {
-  text-align: left;
 }
 .notice {
   font-size: 0.84rem;

@@ -105,6 +105,13 @@ function validate(data) {
       !plan.options.length
     )
       fail("規劃中的月份、必飛設定或票種有誤。");
+    if (
+      plan.cabinMode !== undefined &&
+      !["auto", "manual"].includes(plan.cabinMode)
+    )
+      fail("規劃的艙等設定有誤。");
+    if (plan.destination !== undefined || plan.cabinMode === "auto")
+      name(plan.destination, "目的地");
     const id = uniqueId(plan.id, ids);
     let maxPoints = 0,
       maxCost = 0;
@@ -127,6 +134,10 @@ function validate(data) {
       id,
       month: plan.month,
       name: name(plan.name, "行程名稱"),
+      ...(plan.cabinMode === undefined ? {} : { cabinMode: plan.cabinMode }),
+      ...(plan.destination === undefined
+        ? {}
+        : { destination: plan.destination }),
       required: plan.required,
       options,
     };

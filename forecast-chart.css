@@ -1,0 +1,94 @@
+.forecast-chart {
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.forecast-chart figcaption,
+.chart-month-detail {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.forecast-chart figcaption {
+  justify-content: space-between;
+}
+.forecast-chart h3 {
+  color: var(--ink);
+  font-size: 0.89rem;
+  font-weight: 650;
+}
+.forecast-chart select {
+  width: auto;
+  height: 32px;
+  padding: 2px 4px;
+  font-size: 0.8rem;
+}
+.chart-month-detail output {
+  font-size: 0.78rem;
+}
+.chart-month-detail output strong {
+  color: var(--blue);
+  font-weight: 680;
+}
+.forecast-chart svg {
+  display: block;
+  width: 100%;
+  height: 142px;
+  margin-top: 6px;
+  overflow: visible;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.forecast-chart svg text {
+  fill: var(--muted);
+  font:
+    11px -apple-system,
+    BlinkMacSystemFont,
+    "PingFang TC",
+    "Microsoft JhengHei",
+    sans-serif;
+}
+.forecast-chart .chart-grid {
+  stroke: #dde4e5;
+}
+.forecast-chart .chart-line {
+  fill: none;
+  stroke: var(--blue);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-width: 2.5;
+}
+.forecast-chart .chart-area {
+  fill: var(--blue);
+  opacity: 0.045;
+}
+.forecast-chart .chart-target {
+  stroke: #637c72;
+  stroke-dasharray: 4 4;
+}
+.forecast-chart .chart-target-label {
+  fill: #4e695e;
+}
+.forecast-chart .chart-guide {
+  stroke: #8da5ac;
+  stroke-dasharray: 2 4;
+}
+.forecast-chart .chart-dot {
+  fill: var(--blue);
+}
+.forecast-chart .chart-selected {
+  fill: var(--surface);
+  stroke: var(--blue);
+  stroke-width: 2.5;
+}
+@media (max-width: 480px) {
+  .forecast-chart figcaption {
+    align-items: center;
+  }
+  .forecast-chart svg {
+    height: 132px;
+  }
+}

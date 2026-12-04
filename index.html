@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#fafaf8" />
     <title>華航積分手帳｜晉級、續卡與訂票比較</title>
-    <link rel="stylesheet" href="./points.css" />
-    <link rel="stylesheet" href="./booking.css" />
+    <link rel="stylesheet" href="./points.css?v=4" />
+    <link rel="stylesheet" href="./booking.css?v=4" />
+    <link rel="stylesheet" href="./forecast-chart.css" />
   </head>
   <body>
     <header class="mast">
@@ -155,23 +156,24 @@
           max="1400"
         ></progress>
         <div class="forecast-line">
-          <span>含已訂預估</span><output id="forecastTitle">待輸入積分</output>
+          <span id="forecastBasis">含已訂預估</span><output id="forecastTitle">待輸入積分</output>
         </div>
-        <details id="forecastDetail" class="forecast-detail">
-          <summary>逐月預估</summary>
-          <div class="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">月份</th>
-                  <th scope="col">預估總分</th>
-                  <th scope="col">與目標差距</th>
-                </tr>
-              </thead>
-              <tbody id="forecastRows"></tbody>
-            </table>
-          </div>
-        </details>
+        <figure id="forecastChart" class="forecast-chart" hidden>
+          <figcaption>
+            <h3>逐月預估</h3>
+            <div class="chart-month-detail">
+              <select data-chart-month aria-label="查看預估月份"></select>
+              <output data-chart-value aria-live="polite"></output>
+            </div>
+          </figcaption>
+          <svg
+            data-chart-plot
+            role="slider"
+            aria-label="逐月預估積分折線圖"
+            aria-valuemin="1"
+            tabindex="0"
+          ></svg>
+        </figure>
       </section>
       <div class="notice migration" id="migrationNotice" hidden>
         <p id="migrationText"></p>
@@ -195,6 +197,6 @@
       </details>
     </main>
     <noscript>請開啟 JavaScript 以記錄積分及比較訂票選項。</noscript>
-    <script type="module" src="./points-app.mjs"></script>
+    <script type="module" src="./points-app.mjs?v=4"></script>
   </body>
 </html>

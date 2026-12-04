@@ -1,4 +1,5 @@
 import { rules } from "./month-engine.mjs";
+import { groupOptions, isGroupFare } from "./fare-candidates.mjs";
 
 function index(month) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw Error("請選擇有效月份。");
@@ -235,4 +236,49 @@ export function recommend(state, nowMonth) {
     if (!best || packageBetter(choice, best)) best = choice;
   }
   return { ...best, reason: null, incomplete };
+}
+
+// Compare real quotes when they achieve the best attainable result. If an
+// unpriced cabin can close a larger gap, advise on points alone. Using points
+// as the optimizer's objective minimizes the points bought across the whole
+// itinerary, including mandatory trips; that objective is never shown as cash.
+export function recommendPlanning(state, nowMonth) {
+  const horizon = index(nowMonth) + 12;
+  const plans = (state.plans ?? [])
+    .filter((plan) => plan.month >= nowMonth && index(plan.month) <= horizon)
+    .map((plan) => ({
+      ...plan,
+      options: plan.options.filter((option) => !isGroupFare(option.label)),
+    }));
+  const priced = recommend({ ...state, plans }, nowMonth);
+  if (
+    plans.some((plan) => plan.required && !plan.options.length) &&
+    priced.reason === "missing-prices"
+  )
+    return { ...priced, reason: "no-options", basis: "points" };
+  if (
+    !priced.incomplete ||
+    priced.reached ||
+    (priced.reason !== null && priced.reason !== "missing-prices")
+  )
+    return { ...priced, basis: "price" };
+
+  const pointPlans = plans
+    .filter((plan) => plan.options.length)
+    .map((plan) => ({
+      ...plan,
+      options: groupOptions(plan.options).map((option) => ({
+        ...option,
+        price: option.points,
+      })),
+    }));
+  const byPoints = recommend({ ...state, plans: pointPlans }, nowMonth);
+  if (
+    !priced.reason &&
+    !byPoints.reason &&
+    !byPoints.reached &&
+    priced.peak >= byPoints.peak
+  )
+    return { ...priced, basis: "price" };
+  return { ...byPoints, cost: null, incomplete: true, basis: "points" };
 }
